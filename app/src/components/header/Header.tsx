@@ -1,71 +1,45 @@
-import { Bluetooth, LoaderCircle, Unplug } from "lucide-react"
+import { Bluetooth, Bot, LoaderCircle, Unplug } from "lucide-react"
 
 import { Button } from "@shadcn/button"
-
 import { ConnectionStatus } from "@components/header/ConnectionStatus"
-
 import { useBluetooth } from "@features/bluetooth/BluetoothProvider"
 
-export const Header = () => {
-    const {
-        connected,
-        connecting,
-        deviceName,
-        connect,
-        disconnect,
-    } = useBluetooth()
+export function Header() {
+  const { connected, connecting, deviceName, connect, disconnect } = useBluetooth()
 
-    return (
-        <header className="sticky top-0 z-50 bg-black">
-            <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-4 px-4">
+  return (
+    <header className="border-b bg-card">
+      <div className="mx-auto grid max-w-5xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:gap-x-4 sm:px-6 sm:py-4">
+        <span className="row-span-2 grid size-10 place-items-center rounded-xl bg-accent text-accent-foreground sm:size-11">
+          <Bot aria-hidden="true" className="size-6" strokeWidth={1.7} />
+        </span>
 
-                <h1 className="truncate text-6xl leading-tight font-arcade text-white">
-                    Kubi
-                </h1>
+        <div className="sm:row-span-2">
+          <h1 className="text-xl leading-tight font-semibold tracking-tight">Kubi</h1>
+          <p className="hidden text-xs text-muted-foreground sm:block">Control Bluetooth</p>
+        </div>
 
-                {/* Connection */}
-                <div className="flex items-center gap-4">
-                    <ConnectionStatus
-                        connected={connected}
-                        connecting={connecting}
-                        deviceName={deviceName}
-                    />
+        <ConnectionStatus
+          connected={connected}
+          connecting={connecting}
+          deviceName={deviceName}
+          className="col-start-2 row-start-2 sm:col-start-3 sm:row-span-2 sm:row-start-1"
+        />
 
-                    {!connected ? (
-                        <Button
-                            type="button"
-                            onClick={connect}
-                            disabled={connecting}
-                            className="gap-2 bg-blue-800 hover:bg-blue-700"
-                        >
-                            {connecting ? (
-                                <LoaderCircle className="size-4 animate-spin" />
-                            ) : (
-                                <Bluetooth className="size-4" />
-                            )}
-
-                            <span className="hidden sm:inline">
-                                {connecting
-                                    ? "Conectando..."
-                                    : "Conectar"}
-                            </span>
-                        </Button>
-                    ) : (
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={disconnect}
-                            className="gap-2 text-destructive hover:text-destructive"
-                        >
-                            <Unplug className="size-4" />
-
-                            <span className="hidden sm:inline">
-                                Desconectar
-                            </span>
-                        </Button>
-                    )}
-                </div>
-            </div>
-        </header>
-    )
+        <div className="col-start-3 row-span-2 row-start-1 sm:col-start-4">
+          {connected ? (
+            <Button type="button" variant="outline" onClick={disconnect} className="h-11 px-3.5">
+              <Unplug aria-hidden="true" />
+              Desconectar
+            </Button>
+          ) : (
+            <Button type="button" onClick={connect} disabled={connecting} className="h-11 px-3.5">
+              {connecting ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : <Bluetooth aria-hidden="true" />}
+              {connecting ? "Conectando…" : "Conectar"}
+            </Button>
+          )}
+        </div>
+      </div>
+    </header>
+  )
 }

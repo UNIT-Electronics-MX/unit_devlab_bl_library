@@ -1,48 +1,22 @@
-import { LoaderCircle } from "lucide-react"
-
 interface ConnectionStatusProps {
   connected: boolean
   connecting: boolean
   deviceName: string | null
+  className?: string
 }
 
-export const ConnectionStatus = ({
-  connected,
-  connecting,
-  deviceName,
-}: ConnectionStatusProps) => {
-  const statusLabel = connecting
-    ? "Conectando..."
-    : connected
-      ? "Online"
-      : "Offline"
+export function ConnectionStatus({ connected, connecting, deviceName, className }: ConnectionStatusProps) {
+  const status = connecting ? "Conectando…" : connected ? "Conectado" : "Sin conectar"
 
   return (
-    <div className="flex items-center gap-2">
-      {connecting ? (
-        <LoaderCircle className="size-3.5 animate-spin text-muted-foreground" />
-      ) : (
-        <span
-          className={[
-            "size-2.5 rounded-full",
-            connected
-              ? "bg-emerald-500"
-              : "bg-muted-foreground/50",
-          ].join(" ")}
-        />
-      )}
-
-      <div className="flex flex-col leading-tight">
-        <span className="text-sm font-medium font-arcade text-white">
-          {statusLabel}
+    <div role="status" className={`flex min-w-0 items-center gap-2 text-xs text-muted-foreground sm:rounded-full sm:border sm:px-3 sm:py-2 ${className ?? ""}`}>
+      <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${connected ? "bg-primary" : "bg-muted-foreground/60"}`} />
+      <span className="whitespace-nowrap">{status}</span>
+      {connected && deviceName && (
+        <span title={deviceName} className="hidden max-w-40 truncate border-l pl-2 font-medium text-foreground md:inline">
+          {deviceName}
         </span>
-
-        {connected && deviceName && (
-          <span className="max-w-32 truncate text-xs text-muted-foreground">
-            {deviceName}
-          </span>
-        )}
-      </div>
+      )}
     </div>
   )
 }

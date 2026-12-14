@@ -1,24 +1,59 @@
-name: Deploy Docs to GitHub Pages
+name: Verify and deploy GitHub Pages site
 
 on:
   push:
     branches:
       - main
+    tags:
+      - "v*"
     paths:
+      - "app/**"
       - "docs/**"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "app/**"
+      - "docs/**"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Verify tag matches package versions
+        if: github.ref_type == 'tag'
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          test "$version" = "$(sed -n 's/^version=//p' library.properties)"
+          test "$version" = "$(node -p 'require("./app/package.json").version')"
+          test "$version" = "$(node -p 'require("./app/package-lock.json").version')"
+      - run: npm ci
+        working-directory: app
+      - run: npm run build
+        working-directory: app
+      - name: Verify published files
+        run: diff -qr app/dist docs
+
   deploy:
+    if: github.event_name == 'workflow_dispatch'
+    needs: verify
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency: pages
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

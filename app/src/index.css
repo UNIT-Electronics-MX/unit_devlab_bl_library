@@ -1,24 +1,9 @@
-@import url('https://fonts.googleapis.com/css2?family=Bytesized&display=swap');
-
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
 
 @custom-variant dark (&:is(.dark *));
-
-@font-face {
-  font-family: "ARCADECLASSIC";
-  src: url("./assets/fonts/ARCADECLASSIC.TTF") format("truetype");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@theme {
-  --font-arcade: "ARCADECLASSIC", sans-serif;
-  --font-bytesized: "Bytesized", sans-serif;
-}
 
 @theme inline {
   --font-heading: var(--font-sans);
@@ -64,30 +49,30 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
+  --background: #f5f6f4;
+  --foreground: #26312e;
+  --card: #fff;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: #335e53;
+  --primary-foreground: #fff;
+  --secondary: #edf0ed;
+  --secondary-foreground: var(--foreground);
+  --muted: #f3f5f3;
+  --muted-foreground: #56635e;
+  --accent: #e5eee9;
+  --accent-foreground: #285247;
+  --destructive: #96443e;
+  --border: #dce2dd;
+  --input: #cbd5ce;
+  --ring: #668c80;
+  --chart-1: #527e70;
+  --chart-2: #778a9b;
+  --chart-3: #a08869;
+  --chart-4: #a5afa8;
+  --chart-5: #6d807b;
+  --radius: 0.7rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -138,7 +123,7 @@
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
   }
 
   html {

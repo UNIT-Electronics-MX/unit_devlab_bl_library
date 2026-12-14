@@ -1,4 +1,4 @@
-import { Angry, Check, Cloud, Compass, Eye, LoaderCircle, Moon, Smile, Sparkles } from "lucide-react"
+import { Angry, Bluetooth, Check, Cloud, Compass, Eye, LoaderCircle, Moon, Smile, Sparkles } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { Button } from "@shadcn/button"
@@ -20,7 +20,7 @@ const isEmotionCommand = (value: string): value is EmotionCommand =>
     EMOTIONS.some(({ command }) => command === value)
 
 export const EmotionsView = () => {
-    const { connected, currentEmotion, motionAutoEnabled, sendCommand, toggleMotionAuto } = useBluetooth()
+    const { connected, currentEmotion, motionAutoEnabled, motionAutoError, sendCommand, toggleMotionAuto } = useBluetooth()
     const [selectedEmotion, setSelectedEmotion] = useState<EmotionCommand | null>(null)
     const [pendingCommand, setPendingCommand] = useState<string | null>(null)
 
@@ -57,13 +57,20 @@ export const EmotionsView = () => {
         <Card>
             <CardHeader>
                 <CardTitle>Emociones</CardTitle>
-                <CardDescription>Selecciona una expresión para mostrar en Kubi.</CardDescription>
+                <CardDescription>Elige una expresión para la pantalla de Kubi.</CardDescription>
             </CardHeader>
 
-            <CardContent>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <CardContent className="gap-4 sm:gap-5">
+                {!connected && (
+                    <p className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground" role="status">
+                        <Bluetooth aria-hidden="true" className="size-4 shrink-0" />
+                        Conecta a Kubi para usar los controles.
+                    </p>
+                )}
+
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
                     {EMOTIONS.map(({ command, label, icon: Icon }) => {
-                        const isActive = selectedEmotion === command
+                        const isActive = connected && selectedEmotion === command
                         const isLoading = pendingCommand === command
 
                         return (
@@ -74,42 +81,42 @@ export const EmotionsView = () => {
                                 disabled={!connected || pendingCommand !== null}
                                 aria-pressed={isActive}
                                 onClick={() => handleEmotion(command)}
-                                className={`h-28 flex-col gap-3 rounded-xl transition-all font-arcade ${isActive
-                                    ? "border-blue-600 border-b-4 bg-blue-400 text-white hover:bg-blue-600 hover:text-white"
-                                    : "hover:border-blue-300 hover:bg-white dark:hover:bg-blue-950/30"
-                                    }`}
+                                className="h-auto min-h-20 justify-start gap-2.5 rounded-xl bg-card px-2.5 py-3 text-left shadow-none disabled:text-muted-foreground disabled:opacity-100 aria-pressed:border-ring aria-pressed:bg-accent aria-pressed:text-accent-foreground sm:gap-3 sm:px-4"
                             >
-                                {isLoading ? <LoaderCircle className="size-6 animate-spin" /> : <Icon className="size-6" />}
+                                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-primary sm:size-10">
+                                    {isLoading ? <LoaderCircle aria-hidden="true" className="size-5 animate-spin" /> : <Icon aria-hidden="true" className="size-5" strokeWidth={1.7} />}
+                                </span>
                                 <span>{label}</span>
+                                {isActive && <Check aria-hidden="true" className="ml-auto hidden size-4 lg:block" />}
                             </Button>
                         )
                     })}
+                </div>
 
+                <div className="flex items-center justify-between gap-3 border-t pt-4 sm:pt-5">
+                    <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-primary sm:size-10">
+                            <Compass aria-hidden="true" className="size-5" strokeWidth={1.7} />
+                        </span>
+                        <div>
+                            <p className="font-medium">Auto IMU</p>
+                            <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">Cambia la expresión al mover a Kubi.</p>
+                        </div>
+                    </div>
                     <Button
                         type="button"
                         variant="outline"
                         disabled={!connected || pendingCommand !== null}
                         aria-pressed={motionAutoEnabled}
+                        aria-label="Auto IMU"
                         onClick={handleMotionAuto}
-                        className={`h-28 flex-col gap-3 rounded-xl transition-all font-arcade ${motionAutoEnabled
-                            ? "border-blue-600 border-b-4 bg-blue-400 text-white hover:bg-blue-600 hover:text-white"
-                            : "hover:border-blue-300 hover:bg-white dark:hover:bg-blue-950/30"
-                            }`}
+                        className="h-11 shrink-0 bg-card px-3 aria-pressed:border-ring aria-pressed:bg-accent aria-pressed:text-accent-foreground"
                     >
-                        {pendingCommand === "motion-auto"
-                            ? <LoaderCircle className="size-6 animate-spin" />
-                            : motionAutoEnabled
-                                ? <Check className="size-6" />
-                                : <Compass className="size-6" />}
-                        <span>Auto IMU</span>
+                        {pendingCommand === "motion-auto" && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
+                        {motionAutoEnabled ? "Desactivar" : "Activar"}
                     </Button>
                 </div>
-
-                {!connected && (
-                    <p className="mt-4 text-center text-sm text-red-500">
-                        Conecta a Kubi para habilitar los controles :P
-                    </p>
-                )}
+                {motionAutoError && <p role="status" className="text-sm text-destructive">{motionAutoError}</p>}
             </CardContent>
         </Card>
     )

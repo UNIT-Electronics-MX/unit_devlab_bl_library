@@ -1,70 +1,49 @@
-// Pulsar C6 - Service Worker
-const CACHE_NAME = 'pulsar-c6-v12';
+const revision = "31d5a778ac06";
+const assets = ["assets/KubiModel-CYHfp2yc.js","assets/index-Dy1rP3Ld.css","assets/index-ib6lC6jy.js","assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2","assets/inter-cyrillic-wght-normal-DqGufNeO.woff2","assets/inter-greek-ext-wght-normal-DlzME5K_.woff2","assets/inter-greek-wght-normal-CkhJZR-_.woff2","assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2","assets/inter-latin-wght-normal-Dx4kXJAl.woff2","assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2"];
+const cachePrefix = "kubi-controller-";
+const cacheName = `${cachePrefix}${revision}`;
+const scope = self.registration.scope;
+const shell = ["./", "index.html", "manifest.json", "favicon.svg", "icon-192.png", "icon-512.png", ...assets];
+const compiledAssets = new Set(assets.map((asset) => new URL(asset, scope).href));
 
-// Solo assets estaticos (NO index.html ni styles.css para que siempre lleguen frescos de red)
-const ASSETS = [
-  './script-pulsar-c6-ble.js',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png'
-];
-
-// Instalar: cachear assets estáticos
-self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS))
-  );
-  self.skipWaiting();
+self.addEventListener("install", (event) => {
+  const requests = shell.map((file) => new Request(new URL(file, scope), { cache: "reload" }));
+  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)).then(() => self.skipWaiting()));
 });
 
-// Activar: limpiar caches viejos
-self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(
-        keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))
-      )
-    )
-  );
-  self.clients.claim();
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((key) =>
+      key === "pulsar-c6-v12" || (key.startsWith(cachePrefix) && key !== cacheName)
+    ).map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
-// Fetch:
-// - Navegaciones/HTML: network-first para reflejar cambios rapido.
-// - Assets: cache-first con fallback a red.
-self.addEventListener('fetch', event => {
-  // No interceptar peticiones BLE ni externas (Tailwind CDN, Google Fonts)
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET" || !request.url.startsWith(scope) || request.headers.has("Range")) return;
 
-  const isNavigation = event.request.mode === 'navigate';
+  event.respondWith((async () => {
+    const cache = await caches.open(cacheName);
+    const cached = await cache.match(request);
+    if (cached && compiledAssets.has(request.url)) return cached;
 
-  if (isNavigation) {
-    event.respondWith(
-      fetch(event.request)
-        .then(response => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-          }
-          return response;
-        })
-        .catch(() => caches.match(event.request))
-    );
-    return;
-  }
-
-  event.respondWith(
-    caches.match(event.request).then(cached => {
+    try {
+      const response = await fetch(request);
+      if (response.ok && response.type === "basic") {
+        await cache.put(request, response.clone()).catch(() => {});
+      }
+      return response;
+    } catch (error) {
       if (cached) return cached;
-      return fetch(event.request).then(response => {
-        // Solo cachear respuestas válidas de nuestro origen
-        if (response && response.status === 200 && response.type === 'basic') {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-        }
-        return response;
-      }).catch(() => cached);
-    })
-  );
+      const url = new URL(request.url);
+      if (request.mode === "navigate" && url.search) {
+        const page = await cache.match(request, { ignoreSearch: true });
+        if (page) return page;
+      }
+      throw error;
+    }
+  })());
 });

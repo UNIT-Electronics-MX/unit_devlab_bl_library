@@ -1,3 +1,6 @@
+// Main Kubi sketch for the Web Bluetooth controller.
+// Runs on Pulsar ESP32-H2 or ESP32-C6 with an SSD1306 OLED.
+// The BMI270 enables Auto IMU. The DS3231 is optional.
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -5,8 +8,10 @@
 #include <DevLab_BL.h>
 #include <RTClib.h>
 #include <SparkFun_BMI270_Arduino_Library.h>
+#include <atomic>
 #include <esp_sleep.h>
 #include <math.h>
+#include <sys/time.h>
 
 static const int WIDTH = 128;
 static const int HEIGHT = 64;
@@ -29,15 +34,6 @@ static const uint8_t OLED_ADDR = 0x3C;
   #define CHIP_NAME "ESP32"
 #endif
 
-#ifndef D0
-  #define D0 0
-#endif
-#ifndef D1
-  #define D1 1
-#endif
-
-static const int IMU_SDO_PIN = D1;
-static const int IMU_CS_PIN = D0;
 static const uint8_t IMU_ADDR_PRIMARY = BMI2_I2C_PRIM_ADDR; // 0x68
 static const uint8_t IMU_ADDR_SECONDARY = BMI2_I2C_SEC_ADDR; // 0x69
 const unsigned long IMU_READ_MS = 20;
@@ -54,11 +50,12 @@ RTC_DS3231 rtc;
 BMI270 imu;
 
 bool rtcAvailable = false;
-bool rtcSynced = false;
+std::atomic<bool> clockSynced{false};
 unsigned long lastRtcSyncRequest = 0;
 const unsigned long RTC_SYNC_REQUEST_MS = 5000;
 
 bool imuAvailable = false;
+uint8_t imuAddress = 0;
 float accelX = 0.0;
 float accelY = 0.0;
 float accelZ = 0.0;
@@ -67,12 +64,12 @@ float gyroY = 0.0;
 float gyroZ = 0.0;
 unsigned long lastImuRead = 0;
 bool imuSampleReady = false;
+int8_t lastImuError = BMI2_OK;
 bool imuMotionDetected = false;
 float lastAccelX = 0.0;
 float lastAccelY = 0.0;
 float lastAccelZ = 0.0;
 bool motionAutoEnabled = false;
-DevLabEyes::Emotion lastMotionEmotion = DevLabEyes::HAPPY;
 unsigned long lastMotionEmotionUpdate = 0;
 const unsigned long MOTION_EMOTION_MS = 350;
 
@@ -98,7 +95,6 @@ unsigned long displayStartTime = 0;
 unsigned long displayDuration = 0;
 String weatherPayload = "";
 String pomodoroPayload = "";
-String datetimePayload = "";
 
 // Pomodoro timer runs on the ESP32; the web page only sends controls.
 bool pomodoroRunning = false;
@@ -178,19 +174,24 @@ void notifyMotionAutoState() {
   DevLabBL.send(String("motion:auto:") + (motionAutoEnabled ? "on" : "off"));
 }
 
-void setMotionAuto(bool enabled) {
-  motionAutoEnabled = enabled && imuAvailable;
+const char* setMotionAuto(bool enabled) {
+  if (enabled && !imuSampleReady) {
+    return imuAddress != 0 ? "imu_read_failed" : "imu_unavailable";
+  }
+
+  motionAutoEnabled = enabled;
 
   if (motionAutoEnabled) {
     showingMessage = false;
     activeDisplay = DISPLAY_EYES;
-    lastMotionEmotionUpdate = 0;
+    lastMotionEmotionUpdate = millis() - MOTION_EMOTION_MS;
     Serial.println("Motion auto mode: on");
   } else {
     Serial.println("Motion auto mode: off");
   }
 
   notifyMotionAutoState();
+  return enabled ? "motion_auto_on" : "motion_auto_off";
 }
 
 String twoDigits(int value) {
@@ -210,14 +211,26 @@ String dayNameEs(uint8_t dayOfTheWeek) {
   return String(names[dayOfTheWeek]);
 }
 
-String rtcDateTimePayload() {
-  if (!rtcAvailable || !rtcSynced) {
-    return "";
+DateTime clockNow() {
+  if (rtcAvailable) {
+    return rtc.now();
   }
-  DateTime now = rtc.now();
-  return twoDigits(now.hour()) + "|" + twoDigits(now.minute()) + "|" +
-         twoDigits(now.day()) + "|" + twoDigits(now.month()) + "|" +
-         String(now.year()) + "|" + dayNameEs(now.dayOfTheWeek());
+
+  struct timeval now;
+  gettimeofday(&now, nullptr);
+  return DateTime(static_cast<uint32_t>(now.tv_sec));
+}
+
+int parseClockField(const String& data, int start, int end) {
+  if (end <= start || end - start > 4) {
+    return -1;
+  }
+  for (int i = start; i < end; ++i) {
+    if (data[i] < '0' || data[i] > '9') {
+      return -1;
+    }
+  }
+  return data.substring(start, end).toInt();
 }
 
 bool parseDateTimePayload(const String& data, DateTime& outDateTime) {
@@ -227,38 +240,40 @@ bool parseDateTimePayload(const String& data, DateTime& outDateTime) {
   int idx4 = data.indexOf('|', idx3 + 1);
   int idx5 = data.indexOf('|', idx4 + 1);
 
-  if (idx1 == -1 || idx2 == -1 || idx3 == -1 || idx4 == -1 || idx5 == -1) {
+  if (idx1 == -1 || idx2 == -1 || idx3 == -1 || idx4 == -1 || idx5 == -1 ||
+      data.indexOf('|', idx5 + 1) != -1) {
     return false;
   }
 
-  int hours = data.substring(0, idx1).toInt();
-  int minutes = data.substring(idx1 + 1, idx2).toInt();
-  int day = data.substring(idx2 + 1, idx3).toInt();
-  int month = data.substring(idx3 + 1, idx4).toInt();
-  int year = data.substring(idx4 + 1, idx5).toInt();
+  int hours = parseClockField(data, 0, idx1);
+  int minutes = parseClockField(data, idx1 + 1, idx2);
+  int day = parseClockField(data, idx2 + 1, idx3);
+  int month = parseClockField(data, idx3 + 1, idx4);
+  int year = parseClockField(data, idx4 + 1, idx5);
 
-  if (year < 2024 || month < 1 || month > 12 || day < 1 || day > 31 ||
+  if (year < 2024 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 31 ||
       hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
     return false;
   }
 
   outDateTime = DateTime(year, month, day, hours, minutes, 0);
-  return true;
+  return outDateTime.isValid();
 }
 
-bool syncRtcFromPayload(const String& data) {
-  if (!rtcAvailable) {
-    return false;
+bool adjustClock(const DateTime& syncedTime) {
+  if (rtcAvailable) {
+    rtc.adjust(syncedTime);
+  } else {
+    // The sender provides local wall time. Encode and decode it with DateTime
+    // so the internal clock keeps the same calendar values without a TZ offset.
+    const struct timeval now = {static_cast<time_t>(syncedTime.unixtime()), 0};
+    if (settimeofday(&now, nullptr) != 0) {
+      return false;
+    }
   }
 
-  DateTime syncedTime;
-  if (!parseDateTimePayload(data, syncedTime)) {
-    return false;
-  }
-
-  rtc.adjust(syncedTime);
-  rtcSynced = true;
-  Serial.print("RTC synchronized: ");
+  clockSynced = true;
+  Serial.print(rtcAvailable ? "DS3231 synchronized: " : "ESP32 clock synchronized: ");
   Serial.print(syncedTime.year());
   Serial.print("-");
   Serial.print(twoDigits(syncedTime.month()));
@@ -272,7 +287,7 @@ bool syncRtcFromPayload(const String& data) {
 }
 
 void requestRtcSyncIfNeeded() {
-  if (!rtcAvailable || rtcSynced || !DevLabBL.isConnected()) {
+  if (clockSynced || !DevLabBL.isConnected()) {
     return;
   }
 
@@ -283,12 +298,20 @@ void requestRtcSyncIfNeeded() {
   }
 }
 
-void printImuData() {
-  if (!imuAvailable) {
-    Serial.println("BMI270 not available");
-    return;
+uint8_t detectImuAddress() {
+  const uint8_t addresses[] = {IMU_ADDR_SECONDARY, IMU_ADDR_PRIMARY};
+  for (uint8_t address : addresses) {
+    Wire.beginTransmission(address);
+    Wire.write(BMI2_CHIP_ID_ADDR);
+    if (Wire.endTransmission(false) == 0 &&
+        Wire.requestFrom(address, size_t{1}) == 1 && Wire.read() == BMI270_CHIP_ID) {
+      return address;
+    }
   }
+  return 0;
+}
 
+void printImuData() {
   Serial.print("Acceleration in g's\t");
   Serial.print("X: ");
   Serial.print(accelX, 3);
@@ -312,7 +335,16 @@ void updateImuData() {
   }
 
   lastImuRead = millis();
-  imu.getSensorData();
+  const int8_t status = imu.getSensorData();
+  if (status != BMI2_OK) {
+    if (status != lastImuError) {
+      Serial.printf("BMI270 read failed (%d)\n", status);
+    }
+    lastImuError = status;
+    imuSampleReady = false;
+    return;
+  }
+  lastImuError = BMI2_OK;
 
   float nextAccelX = imu.data.accelX;
   float nextAccelY = imu.data.accelY;
@@ -388,14 +420,14 @@ DevLabEyes::Emotion emotionFromMotion() {
 }
 
 void updateMotionAuto() {
-  if (!motionAutoEnabled || !imuAvailable || millis() - lastMotionEmotionUpdate < MOTION_EMOTION_MS) {
+  if (!motionAutoEnabled || !imuSampleReady || activeDisplay == DISPLAY_IMU ||
+      millis() - lastMotionEmotionUpdate < MOTION_EMOTION_MS) {
     return;
   }
 
-  lastMotionEmotionUpdate = millis();
   DevLabEyes::Emotion nextEmotion = emotionFromMotion();
-  if (nextEmotion != lastMotionEmotion) {
-    lastMotionEmotion = nextEmotion;
+  if (nextEmotion != eyes.getEmotion()) {
+    lastMotionEmotionUpdate = millis();
     eyes.setEmotion(nextEmotion);
     currentEmotion = DevLabEyes::emotionName(nextEmotion);
     if (activeDisplay != DISPLAY_POMODORO && activeDisplay != DISPLAY_DATETIME) {
@@ -419,9 +451,9 @@ void showImu() {
   oled.setTextColor(SSD1306_WHITE);
   oled.setTextSize(1);
 
-  if (!imuAvailable) {
+  if (!imuSampleReady) {
     oled.setCursor(4, 26);
-    oled.print("IMU no detectado");
+    oled.print(imuAddress != 0 ? "IMU sin lectura" : "IMU no detectado");
     oled.display();
     return;
   }
@@ -698,78 +730,12 @@ void showPomodoroNow() {
   nextPomodoroDisplay = millis() + POMODORO_REMINDER_MS;
 }
 
-void showDateTime(const String& data) {
-  // Parse: hours|minutes|day|month|year|dayName
-  int idx1 = data.indexOf('|');
-  int idx2 = data.indexOf('|', idx1 + 1);
-  int idx3 = data.indexOf('|', idx2 + 1);
-  int idx4 = data.indexOf('|', idx3 + 1);
-  int idx5 = data.indexOf('|', idx4 + 1);
-  
-  if (idx1 == -1 || idx2 == -1 || idx3 == -1 || idx4 == -1 || idx5 == -1) return;
-  
-  String hours = data.substring(0, idx1);
-  String minutes = data.substring(idx1 + 1, idx2);
-  String day = data.substring(idx2 + 1, idx3);
-  String month = data.substring(idx3 + 1, idx4);
-  String year = data.substring(idx4 + 1, idx5);
-  String dayName = data.substring(idx5 + 1);
-  
-  oled.clearDisplay();
-  
-  // Header
-  oled.fillRect(0, 0, WIDTH, 14, SSD1306_WHITE);
-  oled.setTextColor(SSD1306_BLACK);
-  oled.setTextSize(1);
-  oled.setCursor(4, 3);
-  oled.print("FECHA Y HORA");
-  
-  // Clock icon
-  oled.drawCircle(WIDTH - 10, 7, 4, SSD1306_BLACK);
-  oled.drawLine(WIDTH - 10, 7, WIDTH - 10, 4, SSD1306_BLACK);
-  oled.drawLine(WIDTH - 10, 7, WIDTH - 8, 7, SSD1306_BLACK);
-  
-  oled.setTextColor(SSD1306_WHITE);
-  
-  // Time (large)
-  oled.setTextSize(3);
-  String timeStr = hours + ":" + minutes;
-  int timeWidth = timeStr.length() * 18;
-  int timeX = (WIDTH - timeWidth) / 2;
-  oled.setCursor(timeX, 18);
-  oled.print(timeStr);
-  
-  // Date
-  oled.setTextSize(1);
-  String dateStr = day + "/" + month + "/" + year;
-  int dateWidth = dateStr.length() * 6;
-  int dateX = (WIDTH - dateWidth) / 2;
-  oled.setCursor(dateX, 44);
-  oled.print(dateStr);
-  
-  // Day name (truncate to fit)
-  oled.setTextSize(1);
-  String dayNameShort = dayName;
-  if (dayNameShort.length() > 18) {
-    dayNameShort = dayNameShort.substring(0, 17);
-  }
-  if (dayNameShort.length() > 0) {
-    dayNameShort[0] = toupper(dayNameShort[0]); // Capitalize first letter
-  }
-  int dayWidth = dayNameShort.length() * 6;
-  int dayX = (WIDTH - dayWidth) / 2;
-  oled.setCursor(dayX, 54);
-  oled.print(dayNameShort);
-  
-  oled.display();
-}
-
-void showRtcDateTime() {
-  if (!rtcAvailable || !rtcSynced) {
+void showClock() {
+  if (!clockSynced) {
     return;
   }
 
-  DateTime now = rtc.now();
+  DateTime now = clockNow();
 
   oled.clearDisplay();
 
@@ -778,7 +744,7 @@ void showRtcDateTime() {
   oled.setTextColor(SSD1306_BLACK);
   oled.setTextSize(1);
   oled.setCursor(4, 3);
-  oled.print("RTC");
+  oled.print(rtcAvailable ? "RTC" : "RELOJ");
 
   // Clock icon
   oled.drawCircle(WIDTH - 10, 7, 4, SSD1306_BLACK);
@@ -969,67 +935,55 @@ String applyCommand(const String& cmdIn) {
     return "pomodoro_displayed";
   }
   if (lowerCmd.startsWith("datetime:")) {
-    if (!rtcAvailable) {
-      return "rtc_ignored";
+    const bool wasSynced = clockSynced;
+    const bool keepHardwareTime = rtcAvailable && wasSynced;
+    if (!keepHardwareTime) {
+      DateTime syncedTime;
+      if (!parseDateTimePayload(cmd.substring(9), syncedTime)) {
+        return "invalid_datetime";
+      }
+      if (!adjustClock(syncedTime)) {
+        return "rtc_sync_failed";
+      }
     }
-    if (rtcSynced) {
-      datetimePayload = rtcDateTimePayload();
+    // The initial Bluetooth sync can arrive just after enabling Auto IMU.
+    if (wasSynced || !motionAutoEnabled) {
       activeDisplay = DISPLAY_DATETIME;
-      displayStartTime = millis();
-      displayDuration = 6000;
       showingMessage = false;
-      showRtcDateTime();
-      return "rtc_already_synced";
+      showClock();
     }
-    String data = cmd.substring(9);
-    if (!hasSeparatorCount(data, '|', 5)) {
-      return "invalid_datetime";
-    }
-    syncRtcFromPayload(data);
-    datetimePayload = data;
-    activeDisplay = DISPLAY_DATETIME;
-    displayStartTime = millis();
-    displayDuration = 6000;
-    showingMessage = false;
-    showDateTime(datetimePayload);
-    return rtcSynced ? "rtc_synced" : "datetime_displayed";
+    DevLabBL.send("rtc:ok");
+    return keepHardwareTime ? "rtc_already_synced" : "rtc_synced";
   }
   if (lowerCmd == "rtc:status") {
-    if (!rtcAvailable) {
-      return "rtc_ignored";
-    }
-    if (!rtcSynced) {
+    if (!clockSynced) {
       DevLabBL.send("rtc:sync_needed");
       return "rtc_sync_needed";
     }
-    String payload = rtcDateTimePayload();
-    if (payload.length() > 0) {
-      datetimePayload = payload;
-      DevLabBL.send("rtc:ok");
-    }
+    DevLabBL.send("rtc:ok");
     return "rtc_ok";
   }
-  if (cmd == "accel" || cmd == "imu") {
-    updateImuData();
+  if (lowerCmd == "accel" || lowerCmd == "imu") {
     activeDisplay = DISPLAY_IMU;
     displayStartTime = millis();
     displayDuration = 6000;
     showingMessage = false;
     showImu();
+    if (!imuSampleReady) {
+      Serial.println(imuAddress != 0 ? "BMI270 has no valid sample" : "BMI270 not available");
+      return imuAddress != 0 ? "imu_read_failed" : "imu_unavailable";
+    }
     printImuData();
-    return imuAvailable ? "imu_displayed" : "imu_unavailable";
+    return "imu_displayed";
   }
   if (cmd == "motion:auto:on" || cmd == "auto:motion:on") {
-    setMotionAuto(true);
-    return motionAutoEnabled ? "motion_auto_on" : "imu_unavailable";
+    return setMotionAuto(true);
   }
   if (cmd == "motion:auto:off" || cmd == "auto:motion:off") {
-    setMotionAuto(false);
-    return "motion_auto_off";
+    return setMotionAuto(false);
   }
   if (cmd == "motion:auto:toggle" || cmd == "auto:motion") {
-    setMotionAuto(!motionAutoEnabled);
-    return motionAutoEnabled ? "motion_auto_on" : "motion_auto_off";
+    return setMotionAuto(!motionAutoEnabled);
   }
   if (cmd == "motion:auto:status") {
     notifyMotionAutoState();
@@ -1106,9 +1060,7 @@ void onBLEMessage(const String& msg) {
 }
 
 void setupRobot() {
-// Initialize I2C
-  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
-  Wire.setClock(400000);
+  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN, 100000);
 
   Serial.print("Detected chip: ");
   Serial.println(CHIP_NAME);
@@ -1117,28 +1069,26 @@ void setupRobot() {
   Serial.print(", SCL: ");
   Serial.println(I2C_SCL_PIN);
 
-  pinMode(IMU_CS_PIN, OUTPUT);
-  pinMode(IMU_SDO_PIN, OUTPUT);
-  digitalWrite(IMU_CS_PIN, HIGH);
-  digitalWrite(IMU_SDO_PIN, HIGH);
-
-  Serial.println("Initializing BMI270...");
-  if (imu.beginI2C(IMU_ADDR_PRIMARY, Wire) == BMI2_OK) {
-    imuAvailable = true;
-    Serial.println("BMI270 detected at 0x68");
-  } else if (imu.beginI2C(IMU_ADDR_SECONDARY, Wire) == BMI2_OK) {
-    imuAvailable = true;
-    Serial.println("BMI270 detected at 0x69");
+  imuAddress = detectImuAddress();
+  if (imuAddress != 0) {
+    const int8_t status = imu.beginI2C(imuAddress, Wire);
+    imuAvailable = status == BMI2_OK;
+    if (imuAvailable) {
+      Serial.printf("BMI270 detected at 0x%02X\n", imuAddress);
+    } else {
+      Serial.printf("BMI270 at 0x%02X failed to initialize (%d)\n", imuAddress, status);
+    }
   } else {
-    imuAvailable = false;
-    Serial.println("BMI270 not detected, accelerometer commands ignored");
+    Serial.println("BMI270 not detected at 0x69 or 0x68");
   }
 
-  rtcAvailable = rtc.begin();
+  // DS3231::begin() checks for an ACK. At 0x68 a BMI270 can answer instead.
+  const bool imuAtRtcAddress = imuAddress == IMU_ADDR_PRIMARY;
+  rtcAvailable = !imuAtRtcAddress && rtc.begin();
   if (rtcAvailable) {
-    rtcSynced = !rtc.lostPower();
+    clockSynced = !rtc.lostPower();
     Serial.print("DS3231 RTC: ");
-    if (rtcSynced) {
+    if (clockSynced) {
       Serial.print("OK ");
       DateTime now = rtc.now();
       Serial.print(now.year());
@@ -1154,8 +1104,9 @@ void setupRobot() {
       Serial.println("needs Bluetooth sync");
     }
   } else {
-    rtcSynced = false;
-    Serial.println("DS3231 RTC not found, RTC commands ignored");
+    clockSynced = false;
+    Serial.println(imuAtRtcAddress ? "BMI270 uses RTC address 0x68; ESP32 clock needs Bluetooth sync"
+                                   : "DS3231 not found; ESP32 clock needs Bluetooth sync");
   }
 
   // Initialize OLED
@@ -1183,6 +1134,7 @@ void setup() {
   delay(600);
 
   setupRobot();
+  updateImuData();
 
   // Initialize BLE with DevLab_BL library
   DevLabBL.begin();
@@ -1209,9 +1161,11 @@ void setup() {
   oled.display();
 
   Serial.println("----------------------------");
-  Serial.println("Pulsar C6 BLE Only");
-  Serial.println("Connect from docs page using Web Bluetooth");
+  Serial.print("kubiAdvanceAcc - ");
+  Serial.println(CHIP_NAME);
+  Serial.println("Connect from the Kubi Web Bluetooth controller");
   Serial.println("Commands: happy sleepy surprised wink angry standup sit sleep wave walk stop");
+  Serial.println("Sensor test: send 'imu' to read the BMI270");
   Serial.println("Messages: Send 'msg:your text here' to display on OLED");
   Serial.println("----------------------------");
   registerDisplayActivity();
@@ -1260,7 +1214,6 @@ void loop() {
 
   // Check if temporary data screen has expired
   if ((activeDisplay == DISPLAY_WEATHER ||
-       (activeDisplay == DISPLAY_DATETIME && (!rtcAvailable || !rtcSynced)) ||
        (activeDisplay == DISPLAY_POMODORO && !pomodoroRunning) ||
        activeDisplay == DISPLAY_IMU) &&
       (millis() - displayStartTime > displayDuration)) {
@@ -1323,11 +1276,7 @@ void loop() {
         showPomodoro(pomodoroPayload);
         break;
       case DISPLAY_DATETIME:
-        if (rtcAvailable && rtcSynced) {
-          showRtcDateTime();
-        } else {
-          showDateTime(datetimePayload);
-        }
+        showClock();
         break;
       case DISPLAY_IMU:
         showImu();

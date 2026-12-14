@@ -1,4 +1,4 @@
-import { Broom, Send } from "lucide-react"
+import { MessageCircle, Send, Trash2 } from "lucide-react"
 import { type FormEvent, useState } from "react"
 
 import { Button } from "@shadcn/button"
@@ -9,40 +9,45 @@ import { ScrollArea } from "@shadcn/scroll-area"
 import { useBluetooth } from "@features/bluetooth/BluetoothProvider"
 import { MessageBubble } from "./MessageBubble"
 
-import "./messages.css"
+const quickMessages = [
+  { label: "Hola", text: (name: string) => `Hola ${name}!` },
+  { label: "Mi nombre", text: (name: string) => `Mi nombre es ${name}` },
+  { label: "¿Listo?", text: (name: string) => `Estas listo ${name}?` },
+  { label: "¡Bien!", text: (name: string) => `Buen trabajo ${name}!` },
+  { label: "Gladiador", text: () => "Kubi alcanzara su uptime en este release!" },
+]
 
 export const Messages = () => {
-  const { connected, messages, sendMessage, clearMessages } = useBluetooth()
+  const { connected, deviceName, messages, sendMessage, clearMessages } = useBluetooth()
 
   const [message, setMessage] = useState("")
   const [sending, setSending] = useState(false)
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-
-    const cleanMessage = message.trim()
-
-    if (!cleanMessage || !connected || sending) return
+  const send = async (text: string, clearInput: boolean) => {
+    if (!text || !connected || sending) return
 
     setSending(true)
 
     try {
-      const success = await sendMessage(cleanMessage)
-      if (success) setMessage("")
+      const success = await sendMessage(text)
+      if (success && clearInput) setMessage("")
     } finally {
       setSending(false)
     }
   }
 
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    void send(message.trim(), true)
+  }
+
   return (
     <Card>
       <CardHeader>
-        <div className="main-messages">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div>
             <CardTitle>Mensajes</CardTitle>
-            <CardDescription>
-              Envía mensajes para mostrarlos en la pantalla OLED de Kubi.
-            </CardDescription>
+            <CardDescription className="mt-1">Envía texto a la pantalla de Kubi.</CardDescription>
           </div>
 
           <Button
@@ -52,18 +57,19 @@ export const Messages = () => {
             disabled={messages.length === 0}
             onClick={clearMessages}
           >
-            <Broom className="size-4" />
+            <Trash2 aria-hidden="true" />
             Limpiar
           </Button>
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-4">
-        <ScrollArea className="scroll-area-messages">
+      <CardContent className="gap-4">
+        <ScrollArea className="h-60 rounded-xl border bg-muted/60 p-3 sm:p-4">
           {messages.length === 0 ? (
-            <p className="text-empty-messages">
-              No hay mensajes todavía :(
-            </p>
+            <div className="flex h-52 flex-col items-center justify-center gap-2.5 text-center text-muted-foreground">
+              <MessageCircle aria-hidden="true" className="size-6" strokeWidth={1.6} />
+              <p>Aún no hay mensajes.</p>
+            </div>
           ) : (
             <div className="space-y-4">
               {messages.map((message) => (
@@ -76,11 +82,13 @@ export const Messages = () => {
           )}
         </ScrollArea>
 
-        <form onSubmit={handleSubmit} className="flex gap-2">
+        <form onSubmit={handleSubmit} className="flex min-w-0 gap-2">
           <Input
+            aria-label="Mensaje para Kubi"
             value={message}
             maxLength={100}
             disabled={!connected || sending}
+            className="h-11 min-w-0"
             placeholder={
               connected
                 ? "Escribe un mensaje para Kubi..."
@@ -91,24 +99,26 @@ export const Messages = () => {
 
           <Button
             type="submit"
+            className="h-11 px-3"
             disabled={!connected || sending || !message.trim()}
           >
-            <Send className="size-4" />
-
-            <span className="hidden sm:inline">
-              {sending ? "Enviando..." : "Enviar"}
-            </span>
+            <Send aria-hidden="true" />
+            {sending ? "Enviando…" : "Enviar"}
           </Button>
         </form>
 
-        <div className="footer-messages text-muted-foreground">
-          <span>
-            {connected ? "Kubi conectado" : "Kubi desconectado"}
-          </span>
+        <div className="flex justify-end text-xs tabular-nums text-muted-foreground">{message.length}/100</div>
 
-          <span>
-            {message.length}/100
-          </span>
+        <div className="space-y-2 border-t pt-3">
+          <p className="text-sm font-medium">Mensajes rápidos</p>
+          <div className="flex flex-wrap gap-2">
+            {quickMessages.map(({ label, text }) => (
+              <Button key={label} type="button" variant="outline" size="sm" className="min-h-9 bg-card"
+                disabled={!connected || sending} onClick={() => void send(text(deviceName ?? "Kubi"), false)}>
+                {label}
+              </Button>
+            ))}
+          </div>
         </div>
       </CardContent>
     </Card>

@@ -34,6 +34,8 @@ interface BluetoothContextValue {
   currentEmotion: string | null
   currentAction: string | null
   motionAutoEnabled: boolean
+  motionAutoError: string | null
+  rtcSynced: boolean
 
   pomodoro: PomodoroState
   messages: Message[]
@@ -45,6 +47,7 @@ interface BluetoothContextValue {
   sendCommand: (command: string) => Promise<boolean>
   sendMessage: (text: string) => Promise<boolean>
   toggleMotionAuto: () => Promise<void>
+  syncRtc: () => Promise<boolean>
 
   clearMessages: () => void
   clearLogs: () => void
@@ -60,8 +63,17 @@ const DEFAULT_POMODORO: PomodoroState = {
   running: false,
 }
 
+function rtcCommand(now: Date) {
+  const twoDigits = (value: number) => String(value).padStart(2, "0")
+  const fields = [now.getHours(), now.getMinutes(), now.getDate(), now.getMonth() + 1].map(twoDigits)
+  const weekday = now.toLocaleDateString("es-ES", { weekday: "long" })
+  return `datetime:${[...fields, now.getFullYear(), weekday].join("|")}`
+}
+
 export function BluetoothProvider({ children }: PropsWithChildren) {
   const robotRef = useRef<PulsarC6BLE | null>(null)
+  const nextLogId = useRef(0)
+  const attemptedRtcSync = useRef(false)
 
   const [connected, setConnected] = useState(false)
   const [connecting, setConnecting] = useState(false)
@@ -70,25 +82,16 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
   const [currentEmotion, setCurrentEmotion] = useState<string | null>(null)
   const [currentAction, setCurrentAction] = useState<string | null>(null)
   const [motionAutoEnabled, setMotionAutoEnabled] = useState(false)
+  const [motionAutoError, setMotionAutoError] = useState<string | null>(null)
+  const [rtcSynced, setRtcSynced] = useState(false)
 
   const [pomodoro, setPomodoro] = useState<PomodoroState>(DEFAULT_POMODORO)
   const [messages, setMessages] = useState<Message[]>([])
   const [logs, setLogs] = useState<BluetoothLog[]>([])
 
   const addLog = useCallback((message: string, type: LogType = "info") => {
-    setLogs((previous) => {
-      const next = [
-        ...previous,
-        {
-          id: Date.now(),
-          message,
-          type,
-          timestamp: new Date(),
-        },
-      ]
-
-      return next.slice(-60)
-    })
+    const entry = { id: nextLogId.current++, message, type, timestamp: new Date() }
+    setLogs((previous) => [...previous, entry].slice(-60))
   }, [])
 
   const clearLogs = useCallback(() => {
@@ -111,12 +114,23 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
   }, [])
 
   const resetState = useCallback(() => {
+    attemptedRtcSync.current = false
     setConnected(false)
     setDeviceName(null)
     setCurrentEmotion(null)
     setCurrentAction(null)
     setMotionAutoEnabled(false)
+    setMotionAutoError(null)
+    setRtcSynced(false)
     setPomodoro(DEFAULT_POMODORO)
+  }, [])
+
+  const syncRtc = useCallback(async () => {
+    const robot = robotRef.current
+    if (!robot || !await robot.sendCommand(rtcCommand(new Date()))) return false
+
+    await robot.sendCommand("rtc:status")
+    return true
   }, [])
 
   const handlePomodoroNotification = useCallback(
@@ -161,6 +175,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
 
       if (message === "motion:auto:on") {
         setMotionAutoEnabled(true)
+        setMotionAutoError(null)
         setCurrentAction("auto imu")
         addLog("Auto IMU activado", "ok")
         return
@@ -168,8 +183,18 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
 
       if (message === "motion:auto:off") {
         setMotionAutoEnabled(false)
+        setMotionAutoError(null)
         setCurrentAction(null)
         addLog("Auto IMU desactivado", "info")
+        return
+      }
+
+      if (message === "ok:imu_unavailable" || message === "ok:imu_read_failed") {
+        const error = message === "ok:imu_unavailable"
+          ? "Kubi no detectó el BMI270."
+          : "Kubi detectó el BMI270. La lectura del sensor falló."
+        setMotionAutoError(error)
+        addLog(error, "error")
         return
       }
 
@@ -180,11 +205,17 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       }
 
       if (message === "rtc:sync_needed") {
+        setRtcSynced(false)
         addLog("RTC requiere sincronización", "warn")
+        if (!attemptedRtcSync.current) {
+          attemptedRtcSync.current = true
+          void syncRtc()
+        }
         return
       }
 
       if (message === "rtc:ok") {
+        setRtcSynced(true)
         addLog("RTC sincronizado", "ok")
         return
       }
@@ -199,7 +230,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
 
       addLog(`Notificación no reconocida: ${message}`, "warn")
     },
-    [addLog, addMessage, handlePomodoroNotification]
+    [addLog, addMessage, handlePomodoroNotification, syncRtc]
   )
 
   const initializeRobot = useCallback(() => {
@@ -308,23 +339,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
         return false
       }
 
-      try {
-        const success = await robot.sendCommand(command)
-
-        if (success) {
-          addLog(`TX: ${command}`, "info")
-        } else {
-          addLog(`Error al enviar: ${command}`, "error")
-        }
-
-        return success
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Error desconocido"
-
-        addLog(`Error enviando comando: ${message}`, "error")
-        return false
-      }
+      return robot.sendCommand(command)
     },
     [addLog, connected]
   )
@@ -351,7 +366,10 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       ? "motion:auto:off"
       : "motion:auto:on"
 
-    await sendCommand(command)
+    setMotionAutoError(null)
+    if (!await sendCommand(command)) {
+      setMotionAutoError("No se pudo enviar el comando Auto IMU.")
+    }
   }, [motionAutoEnabled, sendCommand])
 
   const value = useMemo<BluetoothContextValue>(
@@ -363,6 +381,8 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       currentEmotion,
       currentAction,
       motionAutoEnabled,
+      motionAutoError,
+      rtcSynced,
 
       pomodoro,
       messages,
@@ -374,6 +394,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       sendCommand,
       sendMessage,
       toggleMotionAuto,
+      syncRtc,
 
       clearMessages,
       clearLogs,
@@ -386,6 +407,8 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       currentEmotion,
       currentAction,
       motionAutoEnabled,
+      motionAutoError,
+      rtcSynced,
 
       pomodoro,
       messages,
@@ -397,6 +420,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       sendCommand,
       sendMessage,
       toggleMotionAuto,
+      syncRtc,
 
       clearMessages,
       clearLogs,

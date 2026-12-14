@@ -30,6 +30,8 @@ export class PulsarC6BLE {
     private device: BluetoothDevice | null = null
     private server: BluetoothRemoteGATTServer | null = null
     private characteristic: BluetoothRemoteGATTCharacteristic | null = null
+    private commandQueue = Promise.resolve()
+    private connectionId = 0
 
     private notificationCallback: NotificationCallback | null = null
 
@@ -202,8 +204,16 @@ export class PulsarC6BLE {
         try {
             const encoder = new TextEncoder()
             const data = encoder.encode(command)
+            const connectionId = this.connectionId
+            const write = this.commandQueue.then(() => {
+                if (connectionId !== this.connectionId || !this.isConnected) {
+                    throw new Error("Se perdió la conexión BLE.")
+                }
+                return this.writeCharacteristic(data)
+            })
 
-            await this.writeCharacteristic(data)
+            this.commandQueue = write.catch(() => {})
+            await write
 
             this.onLog(`TX: ${command}`)
 
@@ -347,6 +357,9 @@ export class PulsarC6BLE {
     }
 
     private cleanupConnection(): void {
+        this.connectionId++
+        this.commandQueue = Promise.resolve()
+
         if (this.characteristic) {
             this.characteristic.removeEventListener(
                 "characteristicvaluechanged",

@@ -7,7 +7,7 @@ import {
   Send,
   Thermometer,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 
 import { Button } from "@shadcn/button"
@@ -28,14 +28,14 @@ import {
 const temperatureConfig = {
   temperature: {
     label: "Temperatura",
-    color: "#27B4F5",
+    color: "var(--chart-1)",
   },
 } satisfies ChartConfig
 
 const humidityConfig = {
   humidity: {
     label: "Humedad",
-    color: "#CC297D",
+    color: "var(--chart-2)",
   },
 } satisfies ChartConfig
 
@@ -82,26 +82,20 @@ export const Weather = () => {
     }
   }
 
-  useEffect(() => {
-    fetchWeather()
-  }, [])
-
   return (
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div>
               <CardTitle>Clima</CardTitle>
-              <CardDescription>
-                Condiciones meteorológicas de tu ubicación actual.
-              </CardDescription>
+              <CardDescription className="mt-1">Consulta el pronóstico local y envíalo a Kubi.</CardDescription>
             </div>
 
-            <Button
+            {weather && <Button
               type="button"
               variant="outline"
-              size="sm"
+              className="bg-card"
               disabled={loading}
               onClick={fetchWeather}
             >
@@ -109,23 +103,30 @@ export const Weather = () => {
                 ? <LoaderCircle className="size-4 animate-spin" />
                 : <RefreshCw className="size-4" />}
               Actualizar
-            </Button>
+            </Button>}
           </div>
         </CardHeader>
 
         <CardContent>
+          {!loading && !weather && !error && (
+            <div className="flex min-h-44 flex-col items-center justify-center gap-3 rounded-xl bg-muted p-4 text-center">
+              <CloudSun aria-hidden="true" className="size-7 text-primary" strokeWidth={1.7} />
+              <p className="text-sm text-muted-foreground">Usa tu ubicación para obtener las condiciones actuales.</p>
+              <Button type="button" onClick={fetchWeather}>Consultar clima</Button>
+            </div>
+          )}
           {loading && !weather && (
-            <div className="flex h-52 flex-col items-center justify-center gap-3 text-muted-foreground">
+            <div role="status" className="flex h-44 flex-col items-center justify-center gap-3 rounded-xl bg-muted text-muted-foreground">
               <LoaderCircle className="size-7 animate-spin" />
               <p className="text-sm">Obteniendo clima...</p>
             </div>
           )}
 
-          {error && !weather && (
-            <div className="flex h-52 flex-col items-center justify-center gap-3 text-center">
+          {error && (
+            <div role="status" className="flex min-h-32 flex-col items-center justify-center gap-3 rounded-xl bg-muted p-4 text-center">
               <CloudSun className="size-8 text-muted-foreground" />
-              <p className="text-sm text-destructive">{error}</p>
-              <Button variant="outline" onClick={fetchWeather}>
+              <p className="text-sm text-muted-foreground">{error}</p>
+              <Button type="button" variant="outline" onClick={fetchWeather}>
                 Intentar nuevamente
               </Button>
             </div>
@@ -133,28 +134,28 @@ export const Weather = () => {
 
           {weather && (
             <div className="space-y-6">
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className="rounded-xl border bg-muted/20 p-4">
+              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 lg:gap-3">
+                <div className="min-w-0 rounded-lg border bg-muted/60 p-3 sm:p-4">
                   <div className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
                     <Thermometer className="size-4" />
                     Temperatura
                   </div>
-                  <p className="text-3xl font-semibold">
+                  <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
                     {weather.temperature}°C
                   </p>
                 </div>
 
-                <div className="rounded-xl border bg-muted/20 p-4">
+                <div className="min-w-0 rounded-lg border bg-muted/60 p-3 sm:p-4">
                   <div className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
                     <Droplets className="size-4" />
                     Humedad
                   </div>
-                  <p className="text-3xl font-semibold">
+                  <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
                     {weather.humidity}%
                   </p>
                 </div>
 
-                <div className="rounded-xl border bg-muted/20 p-4">
+                <div className="min-w-0 rounded-lg border bg-muted/60 p-3 sm:p-4">
                   <div className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
                     <CloudSun className="size-4" />
                     Condición
@@ -164,7 +165,7 @@ export const Weather = () => {
                   </p>
                 </div>
 
-                <div className="rounded-xl border bg-muted/20 p-4">
+                <div className="min-w-0 rounded-lg border bg-muted/60 p-3 sm:p-4">
                   <div className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
                     <MapPin className="size-4" />
                     Ubicación
@@ -246,7 +247,6 @@ export const Weather = () => {
                     dataKey="temperature"
                     fill="var(--color-temperature)"
                     radius={[6, 6, 0, 0]}
-                    className="bg-blue-400"
                   />
                 </BarChart>
               </ChartContainer>

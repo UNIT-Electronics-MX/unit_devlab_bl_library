@@ -1,4 +1,4 @@
-export type AppModes = "emociones" | "mensajes" | "clima" | "pomodoro" | "rtc" ;
+export type AppModes = "emociones" | "mensajes" | "clima" | "pomodoro" | "rtc" | "vista-3d";
 
 // Futura versión:
 
