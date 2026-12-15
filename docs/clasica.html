@@ -7,11 +7,13 @@
   <meta name="description" content="Control del Pulsar C6 Pet Robot via Bluetooth Web">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#eef8f6">
+  <meta name="apple-mobile-web-app-title" content="Kubi">
+  <meta name="theme-color" content="#f6f5f2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="manifest" href="manifest.json">
-  <link rel="apple-touch-icon" href="bluetooth-icon.svg">
+  <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=15">
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- <style>
    
@@ -20,15 +22,6 @@
 
 <body>
   <svg class="svg-sprite" aria-hidden="true" focusable="false">
-    <symbol id="icon-kubi" viewBox="0 0 24 24">
-      <rect x="5" y="7" width="14" height="12" rx="4"></rect>
-      <path d="M12 7V4"></path>
-      <circle cx="12" cy="3" r="1.4"></circle>
-      <circle cx="10" cy="12" r="1.2"></circle>
-      <circle cx="15" cy="12" r="1.2"></circle>
-      <path d="M9.5 16c1.7 1.2 3.3 1.2 5 0"></path>
-      <path d="M3.5 12h1.5M19 12h1.5"></path>
-    </symbol>
     <symbol id="icon-bluetooth" viewBox="0 0 24 24">
       <path d="M7 7l10 10-5 4V3l5 4L7 17"></path>
     </symbol>
@@ -136,7 +129,7 @@
   <!-- Top bar -->
   <header class="topbar">
     <div class="topbar-brand">
-      <div class="topbar-title"><svg class="ui-icon brand-icon"><use href="#icon-kubi"></use></svg>Kubi</div>
+      <div class="topbar-title"><img class="brand-icon" src="favicon.svg" width="28" height="28" alt="">Kubi</div>
       <div class="topbar-sub">Robot BLE Control</div>
     </div>
     <div class="topbar-right">
@@ -145,7 +138,7 @@
         <span id="conn-label">Offline</span>
       </div>
       <div id="device-name-row" class="topbar-device hidden">Dispositivo: <span id="device-name"></span></div>
-      <button id="connect-btn" class="btn-connect nav-connect"><svg class="ui-icon"><use href="#icon-bluetooth"></use></svg><span>Conectar</span></button>
+      <button id="connect-btn" aria-describedby="bluetooth-help" class="btn-connect nav-connect"><svg class="ui-icon"><use href="#icon-bluetooth"></use></svg><span>Conectar</span></button>
       <button id="disconnect-btn" class="btn-disconnect nav-disconnect hidden">Desconectar</button>
       <button id="hamburger-btn" class="hamburger-btn" type="button" aria-label="Menu">
         <span class="hamburger-lines" aria-hidden="true"></span>
@@ -159,6 +152,7 @@
   </div>
 
   <main>
+  <p id="bluetooth-help" role="status"></p>
 
   <!-- Internal state values used by the UI logic. Kept hidden from the page. -->
   <div id="state-section" class="hidden" aria-hidden="true">
@@ -367,6 +361,35 @@
   <script src="script-pulsar-c6-ble.js"></script>
   <script>
     const connectBtn    = document.getElementById('connect-btn');
+    const bluetoothHelp = document.getElementById('bluetooth-help');
+    const bluetoothSupported = window.isSecureContext && typeof navigator.bluetooth?.requestDevice === 'function';
+    let bluetoothUnavailable = false;
+    let connectionFailed = false;
+
+    function updateBluetoothHelp() {
+      let message = 'Activa Bluetooth, pulsa «Conectar» y elige a Kubi en la lista.';
+      if (!window.isSecureContext) {
+        message = 'Para conectar a Kubi por Bluetooth, abre esta página mediante HTTPS o en localhost.';
+      } else if (!bluetoothSupported) {
+        message = 'Este navegador no permite conectar a Kubi por Bluetooth. Prueba con Chrome o Edge en Windows o macOS, o con Chrome en Android.';
+      } else if (bluetoothUnavailable) {
+        message = 'Bluetooth no está disponible. Actívalo en los ajustes del dispositivo y revisa los permisos del navegador.';
+      } else if (connectionFailed) {
+        message = 'No se conectó Kubi. Comprueba que esté encendido y cerca, activa Bluetooth y revisa los permisos del navegador.';
+      }
+      bluetoothHelp.classList.toggle('warning', !bluetoothSupported || bluetoothUnavailable || connectionFailed);
+      if (bluetoothHelp.textContent !== message) bluetoothHelp.textContent = message;
+    }
+
+    async function checkBluetooth() {
+      try {
+        bluetoothUnavailable = await navigator.bluetooth.getAvailability() === false;
+      } catch {
+        bluetoothUnavailable = false;
+      }
+      updateBluetoothHelp();
+    }
+
     const disconnectBtn = document.getElementById('disconnect-btn');
     const statusDot     = document.getElementById('status-dot');
     const connLabel     = document.getElementById('conn-label');
@@ -499,6 +522,10 @@
 
     // ---- UI STATE ----
     function setConnected(connected, deviceName) {
+      bluetoothHelp.hidden = connected;
+      connectBtn.disabled = !bluetoothSupported;
+      connectionFailed = false;
+      updateBluetoothHelp();
       if (connected) {
         statusDot.className = 'dot dot-on';
         connLabel.textContent = 'Online';
@@ -576,6 +603,8 @@
 
     async function connectBLE() {
       initRobot();
+      connectionFailed = false;
+      updateBluetoothHelp();
       connectBtn.disabled = true;
       setButtonLabel(connectBtn, 'Conectando...');
       addLog('Buscando dispositivo BLE...', 'info');
@@ -620,7 +649,9 @@
         addLog('Error al conectar: ' + error.message, 'err');
       } finally {
         if (!robot.isConnected) {
-          connectBtn.disabled = false;
+          connectionFailed = true;
+          updateBluetoothHelp();
+          connectBtn.disabled = !bluetoothSupported;
           setButtonLabel(connectBtn, 'Conectar');
         }
       }
@@ -1193,6 +1224,11 @@
 
     function initPage() {
       initRobot();
+      if (bluetoothSupported && typeof navigator.bluetooth.getAvailability === 'function') {
+        checkBluetooth();
+        navigator.bluetooth.addEventListener?.('availabilitychanged', checkBluetooth);
+        window.addEventListener('focus', checkBluetooth);
+      }
       updateCarouselButtons();
       // Registrar Service Worker (PWA)
       if ('serviceWorker' in navigator) {

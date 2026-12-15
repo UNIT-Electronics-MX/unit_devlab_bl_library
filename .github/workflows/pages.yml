@@ -45,6 +45,9 @@ jobs:
         working-directory: app
       - name: Verify published files
         run: diff -qr app/dist docs
+      - name: Test PWA update in Chrome
+        run: npm run test:update
+        working-directory: app
 
   deploy:
     if: github.event_name == 'workflow_dispatch'

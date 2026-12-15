@@ -1,4 +1,4 @@
-import { Angry, Bluetooth, Check, Cloud, Compass, Eye, LoaderCircle, Moon, Smile, Sparkles } from "lucide-react"
+import { Angry, Check, Cloud, Compass, Eye, LoaderCircle, Moon, Smile, Sparkles } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { Button } from "@shadcn/button"
@@ -61,13 +61,6 @@ export const EmotionsView = () => {
             </CardHeader>
 
             <CardContent className="gap-4 sm:gap-5">
-                {!connected && (
-                    <p className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground" role="status">
-                        <Bluetooth aria-hidden="true" className="size-4 shrink-0" />
-                        Conecta a Kubi para usar los controles.
-                    </p>
-                )}
-
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
                     {EMOTIONS.map(({ command, label, icon: Icon }) => {
                         const isActive = connected && selectedEmotion === command
@@ -81,13 +74,13 @@ export const EmotionsView = () => {
                                 disabled={!connected || pendingCommand !== null}
                                 aria-pressed={isActive}
                                 onClick={() => handleEmotion(command)}
-                                className="h-auto min-h-20 justify-start gap-2.5 rounded-xl bg-card px-2.5 py-3 text-left shadow-none disabled:text-muted-foreground disabled:opacity-100 aria-pressed:border-ring aria-pressed:bg-accent aria-pressed:text-accent-foreground sm:gap-3 sm:px-4"
+                                className="relative h-auto min-h-20 justify-start gap-2 rounded-xl px-2 py-3 text-left shadow-none aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground sm:gap-3 sm:px-4"
                             >
-                                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-primary sm:size-10">
+                                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-secondary-foreground sm:size-10">
                                     {isLoading ? <LoaderCircle aria-hidden="true" className="size-5 animate-spin" /> : <Icon aria-hidden="true" className="size-5" strokeWidth={1.7} />}
                                 </span>
                                 <span>{label}</span>
-                                {isActive && <Check aria-hidden="true" className="ml-auto hidden size-4 lg:block" />}
+                                {isActive && <Check aria-hidden="true" className="ml-auto size-4 max-sm:absolute max-sm:top-1 max-sm:right-1" />}
                             </Button>
                         )
                     })}
@@ -95,7 +88,7 @@ export const EmotionsView = () => {
 
                 <div className="flex items-center justify-between gap-3 border-t pt-4 sm:pt-5">
                     <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-                        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-primary sm:size-10">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-secondary-foreground sm:size-10">
                             <Compass aria-hidden="true" className="size-5" strokeWidth={1.7} />
                         </span>
                         <div>
@@ -110,7 +103,7 @@ export const EmotionsView = () => {
                         aria-pressed={motionAutoEnabled}
                         aria-label="Auto IMU"
                         onClick={handleMotionAuto}
-                        className="h-11 shrink-0 bg-card px-3 aria-pressed:border-ring aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                        className="h-11 shrink-0 px-3 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground"
                     >
                         {pendingCommand === "motion-auto" && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
                         {motionAutoEnabled ? "Desactivar" : "Activar"}

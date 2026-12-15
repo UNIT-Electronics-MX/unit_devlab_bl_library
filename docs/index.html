@@ -3,15 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
     <link rel="manifest" href="./manifest.json" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f5f6f4" />
+    <meta name="theme-color" content="#f6f5f2" />
+    <meta name="apple-mobile-web-app-title" content="Kubi" />
     <title>Kubi</title>
-    <script type="module" crossorigin src="./assets/index-ib6lC6jy.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Dy1rP3Ld.css">
+    <style>.kubi-splash{color:#73371e;background:#f6f5f2;place-content:center;justify-items:center;gap:14px;font:600 20px/1.2 system-ui,sans-serif;display:grid;position:fixed;inset:0}.kubi-splash img{width:112px;height:112px;animation:1.4s ease-in-out infinite kubi-bob}@keyframes kubi-bob{50%{transform:translateY(-6px)}}@media (prefers-reduced-motion:reduce){.kubi-splash img{animation:none}}</style>
+    <script type="module" crossorigin src="./assets/index-y2K6EGUX.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DOo6F-6M.css">
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="kubi-splash" role="status" aria-label="Cargando Kubi">
+        <img src="./favicon.svg" alt="" />
+        Kubi
+      </div>
+    </div>
   </body>
 </html>

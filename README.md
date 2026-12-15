@@ -8,6 +8,17 @@ Carga [**kubiAdvanceAcc**](examples/kubiAdvanceAcc/kubiAdvanceAcc.ino) en tu Pul
 
 Incluye emociones, mensajes, clima, Pomodoro y reloj en la OLED SSD1306. El BMI270 habilita **Auto IMU**. Si falta el DS3231, el reloj interno del ESP32 recibe la hora del navegador por Bluetooth.
 
+Para jugar, carga el sketch actualizado una vez, conecta Kubi a la web y abre **Juegos**. El [motor de juegos](src/KubiGames.h) forma parte de la biblioteca `DevLab_BL` y Arduino lo compila desde `src/`.
+
+Usa **Cargar** para abrir un juego en la OLED. El acelerómetro BMI270 de Kubi se activa automáticamente al jugar. No hace falta activar **Auto IMU**. Mantén a Kubi quieto al cargar o reiniciar y espera a que la web muestre **Acelerómetro de Kubi activo**.
+
+- **Ruta de luz**. Pulsa **Iniciar** para avanzar a la derecha. Inclina a Kubi unos 20° hacia donde quieras girar y mantén la dirección un instante. También puedes usar las flechas.
+- **Vuelo de Kubi**. Inclina a Kubi unos 25° para subir o pulsa **Elevar**. Vuelve al centro antes de cada impulso.
+- **Salto lunar**. Pulsa **Iniciar** y espera a que aparezca **SALTA** en la pantalla. Inclina a Kubi unos 12° o pulsa **Saltar**. Vuelve al centro para preparar el próximo salto.
+- **Oráculo de Kubi**. Piensa en una pregunta de sí o no, por ejemplo «¿Hoy será mi día de suerte?». Pulsa **Consultar** o sacude suavemente a Kubi. El juego elige una respuesta al azar. Puedes repetir con otra pregunta.
+
+Si aparece **Acelerómetro sin lectura**, envía `imu` desde el monitor serie a 115200 baudios con salto de línea para comprobar el BMI270. También puedes jugar con los botones del navegador. En computadora, usa las flechas para Ruta de luz y Espacio o ↑ para los demás juegos.
+
 | Carpeta | Ejemplo | Función |
 | --- | --- | --- |
 | Tests | [basicConnect](examples/Tests/basicConnect) | Comprueba la conexión BLE con eco de comandos y mensajes periódicos. |
@@ -32,14 +43,15 @@ The controller links to the original interface at `clasica.html`.
 ## Publicar una versión
 
 1. Actualiza el mismo número de versión en `library.properties`, `app/package.json` y `app/package-lock.json`.
-2. Ejecuta `npm --prefix app ci` y `npm --prefix app run build:docs`. Integra el código de `app/` y los archivos generados de `docs/` juntos en `main`.
-3. Confirma en [Actions](https://github.com/UNIT-Electronics-MX/unit_devlab_bl_library/actions) que la verificación y el despliegue de Pages terminaron correctamente.
-4. Crea un tag anotado sobre el commit publicado en `main` y súbelo a GitHub. Por ejemplo, para la versión `1.2.0`:
+2. Ejecuta `npm --prefix app ci`, `npm --prefix app run build` y `npm --prefix app run test:update`. La prueba abre dos versiones en Chrome y comprueba el aviso, la activación sin conexión y la continuidad de otra pestaña que sigue abierta. Si Chrome está en otra ruta, indica su ejecutable con `CHROME_PATH`.
+3. Ejecuta `npm --prefix app run build:docs`. Integra el código de `app/` y los archivos generados de `docs/` juntos en `main`.
+4. Confirma en [Actions](https://github.com/UNIT-Electronics-MX/unit_devlab_bl_library/actions) que la verificación y el despliegue de Pages terminaron correctamente.
+5. Crea un tag anotado sobre el commit publicado en `main` y súbelo a GitHub. Por ejemplo, para la versión `1.2.1`:
 
    ```sh
    git fetch origin main
-   git tag -a v1.2.0 FETCH_HEAD -m "Release 1.2.0"
-   git push origin v1.2.0
+   git tag -a v1.2.1 FETCH_HEAD -m "Release 1.2.1"
+   git push origin v1.2.1
    ```
 
 GitHub Pages publica desde `main/docs`. Arduino Library Manager recoge las versiones etiquetadas de la librería.

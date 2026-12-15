@@ -1,16 +1,20 @@
 // Main Kubi sketch for the Web Bluetooth controller.
 // Runs on Pulsar ESP32-H2 or ESP32-C6 with an SSD1306 OLED.
-// The BMI270 enables Auto IMU. The DS3231 is optional.
+// The BMI270 enables Auto IMU and motion controls for games. The DS3231 is optional.
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <DevLabEyes.h>
 #include <DevLab_BL.h>
+#include <KubiGames.h>
 #include <RTClib.h>
 #include <SparkFun_BMI270_Arduino_Library.h>
 #include <atomic>
 #include <esp_sleep.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
 #include <math.h>
+#include <new>
 #include <sys/time.h>
 
 static const int WIDTH = 128;
@@ -48,6 +52,17 @@ Adafruit_SSD1306 oled(WIDTH, HEIGHT, &Wire, OLED_RESET);
 DevLabEyes eyes(oled);
 RTC_DS3231 rtc;
 BMI270 imu;
+KubiGames games;
+bool gameNeedsDraw = false;
+
+struct BleInput {
+  String* text;
+  bool message;
+};
+constexpr size_t BLE_INPUT_CAPACITY = 12;
+StaticQueue_t bleQueueState;
+uint8_t bleQueueStorage[BLE_INPUT_CAPACITY * sizeof(BleInput)];
+QueueHandle_t bleInputQueue = nullptr;
 
 bool rtcAvailable = false;
 std::atomic<bool> clockSynced{false};
@@ -87,7 +102,8 @@ enum DisplayMode {
   DISPLAY_WEATHER,
   DISPLAY_POMODORO,
   DISPLAY_DATETIME,
-  DISPLAY_IMU
+  DISPLAY_IMU,
+  DISPLAY_GAME
 };
 
 DisplayMode activeDisplay = DISPLAY_EYES;
@@ -328,10 +344,10 @@ void printImuData() {
   Serial.println(gyroZ, 3);
 }
 
-void updateImuData() {
+bool updateImuData() {
   unsigned long readInterval = displaySleeping ? IMU_SLEEP_READ_MS : IMU_READ_MS;
   if (!imuAvailable || millis() - lastImuRead < readInterval) {
-    return;
+    return false;
   }
 
   lastImuRead = millis();
@@ -342,7 +358,7 @@ void updateImuData() {
     }
     lastImuError = status;
     imuSampleReady = false;
-    return;
+    return false;
   }
   lastImuError = BMI2_OK;
 
@@ -377,6 +393,7 @@ void updateImuData() {
   gyroX = nextGyroX;
   gyroY = nextGyroY;
   gyroZ = nextGyroZ;
+  return true;
 }
 
 DevLabEyes::Emotion emotionFromMotion() {
@@ -420,7 +437,7 @@ DevLabEyes::Emotion emotionFromMotion() {
 }
 
 void updateMotionAuto() {
-  if (!motionAutoEnabled || !imuSampleReady || activeDisplay == DISPLAY_IMU ||
+  if (!motionAutoEnabled || !imuSampleReady || activeDisplay == DISPLAY_IMU || activeDisplay == DISPLAY_GAME ||
       millis() - lastMotionEmotionUpdate < MOTION_EMOTION_MS) {
     return;
   }
@@ -721,13 +738,15 @@ void showPomodoro(const String& data) {
 }
 
 void showPomodoroNow() {
+  nextPomodoroDisplay = millis() + POMODORO_REMINDER_MS;
+  if (activeDisplay == DISPLAY_GAME) return;
+
   pomodoroPayload = buildPomodoroPayload();
   activeDisplay = DISPLAY_POMODORO;
   displayStartTime = millis();
   displayDuration = POMODORO_DISPLAY_MS;
   showingMessage = false;
   showPomodoro(pomodoroPayload);
-  nextPomodoroDisplay = millis() + POMODORO_REMINDER_MS;
 }
 
 void showClock() {
@@ -892,6 +911,87 @@ void updatePomodoroTimer() {
   }
 }
 
+void notifyGame(const char* status) {
+  Serial.println(status);
+  DevLabBL.send(status);
+}
+
+void notifyGameImu() {
+  if (!imuSampleReady) notifyGame("game:imu:off");
+  else if (games.kind() != KubiGames::Kind::None && !games.motionReady()) notifyGame("game:imu:center");
+  else notifyGame("game:imu:on");
+}
+
+void notifyGameState() {
+  if (games.kind() == KubiGames::Kind::None) {
+    notifyGame("game:idle");
+    return;
+  }
+  // Fit in the standard 20-byte BLE characteristic payload.
+  char status[21];
+  snprintf(status, sizeof(status), "game:%s:%s:%u", games.id(), games.phaseId(), games.value());
+  notifyGame(status);
+}
+
+void exitGame() {
+  games.exit();
+  if (activeDisplay == DISPLAY_GAME) activeDisplay = DISPLAY_EYES;
+  notifyGameState();
+}
+
+void handleGameCommand(const String& cmd) {
+  if (cmd == "game:status") {
+    notifyGameState();
+    notifyGameImu();
+    return;
+  }
+  if (cmd == "game:exit") {
+    exitGame();
+    return;
+  }
+
+  using Kind = KubiGames::Kind;
+  Kind selected = Kind::None;
+  if (cmd == "game:load:flight") selected = Kind::Flight;
+  else if (cmd == "game:load:trail") selected = Kind::Trail;
+  else if (cmd == "game:load:moon") selected = Kind::Moon;
+  else if (cmd == "game:load:oracle") selected = Kind::Oracle;
+  else if (cmd == "game:reset") selected = games.kind();
+
+  if (selected != Kind::None) {
+    games.load(selected, micros());
+    activeDisplay = DISPLAY_GAME;
+    showingMessage = false;
+    gameNeedsDraw = true;
+    notifyGameState();
+    notifyGameImu();
+    return;
+  }
+
+  if (activeDisplay != DISPLAY_GAME) {
+    notifyGame("game:idle");
+    return;
+  }
+
+  using Input = KubiGames::Input;
+  Input action;
+  if (cmd == "game:act") action = Input::Act;
+  else if (cmd == "game:up") action = Input::Up;
+  else if (cmd == "game:down") action = Input::Down;
+  else if (cmd == "game:left") action = Input::Left;
+  else if (cmd == "game:right") action = Input::Right;
+  else {
+    notifyGame("game:invalid");
+    return;
+  }
+
+  const auto phase = games.phase();
+  if (games.input(action, millis())) {
+    gameNeedsDraw = true;
+    if (games.phase() != phase || games.phase() == KubiGames::Phase::Answer) notifyGameState();
+  }
+}
+
 String applyCommand(const String& cmdIn) {
   registerDisplayActivity();
 
@@ -899,6 +999,11 @@ String applyCommand(const String& cmdIn) {
   cmd.trim();
   String lowerCmd = cmd;
   lowerCmd.toLowerCase();
+
+  if (lowerCmd.startsWith("game:")) {
+    handleGameCommand(lowerCmd);
+    return "";
+  }
   
   // Check for special commands with data (weather, pomodoro, datetime)
   if (lowerCmd.startsWith("weather:")) {
@@ -947,7 +1052,7 @@ String applyCommand(const String& cmdIn) {
       }
     }
     // The initial Bluetooth sync can arrive just after enabling Auto IMU.
-    if (wasSynced || !motionAutoEnabled) {
+    if (activeDisplay != DISPLAY_GAME && (wasSynced || !motionAutoEnabled)) {
       activeDisplay = DISPLAY_DATETIME;
       showingMessage = false;
       showClock();
@@ -1033,14 +1138,24 @@ String applyCommand(const String& cmdIn) {
   return "unknown:" + cmd;
 }
 
-// Callback to handle BLE commands
-void onBLECommand(const String& cmd) {
-  String result = applyCommand(cmd);
-  DevLabBL.send("ok:" + result);
+// Process incoming input on the same task that updates the OLED and games.
+void queueBleInput(const String& text, bool message) {
+  BleInput input{new (std::nothrow) String(text), message};
+  if (!input.text || xQueueSend(bleInputQueue, &input, 0) != pdTRUE) {
+    delete input.text;
+    DevLabBL.send(text.startsWith("game:") ? "game:busy" : "error:busy");
+  }
 }
 
-// Callback to handle BLE text messages
+void onBLECommand(const String& cmd) {
+  queueBleInput(cmd, false);
+}
+
 void onBLEMessage(const String& msg) {
+  queueBleInput(msg, true);
+}
+
+void applyBleMessage(const String& msg) {
   registerDisplayActivity();
 
   receivedMessage = msg;
@@ -1057,6 +1172,21 @@ void onBLEMessage(const String& msg) {
   
   // Send acknowledgment
   DevLabBL.sendMessage("Message received");
+}
+
+void readBleInputs() {
+  BleInput input;
+  for (int i = 0; i < 4 && xQueueReceive(bleInputQueue, &input, 0) == pdTRUE; ++i) {
+    if (DevLabBL.isConnected()) {
+      if (input.message) {
+        applyBleMessage(*input.text);
+      } else {
+        const String result = applyCommand(*input.text);
+        if (result.length() > 0) DevLabBL.send("ok:" + result);
+      }
+    }
+    delete input.text;
+  }
 }
 
 void setupRobot() {
@@ -1137,9 +1267,10 @@ void setup() {
   updateImuData();
 
   // Initialize BLE with DevLab_BL library
-  DevLabBL.begin();
+  bleInputQueue = xQueueCreateStatic(BLE_INPUT_CAPACITY, sizeof(BleInput), bleQueueStorage, &bleQueueState);
   DevLabBL.setCommandCallback(onBLECommand);
   DevLabBL.setMessageCallback(onBLEMessage);
+  DevLabBL.begin();
 
   // Show BLE device name on OLED
   oled.clearDisplay();
@@ -1151,7 +1282,8 @@ void setup() {
   oled.setTextSize(2);
   oled.print(DevLabBL.getName());
   oled.display();
-  delay(3000);  // Show for 3 seconds
+  const unsigned long nameShownAt = millis();
+  while (!DevLabBL.isConnected() && millis() - nameShownAt < 3000) delay(25);
   
   // Clear and show ready message
   oled.clearDisplay();
@@ -1184,8 +1316,10 @@ void loop() {
       serialBuffer.trim();
       if (serialBuffer.length() > 0) {
         String result = applyCommand(serialBuffer);
-        Serial.println("SERIAL CMD => " + result);
-        DevLabBL.send("serial:" + result);
+        if (result.length() > 0) {
+          Serial.println("SERIAL CMD => " + result);
+          DevLabBL.send("serial:" + result);
+        }
       }
       serialBuffer = "";
       continue;
@@ -1194,14 +1328,43 @@ void loop() {
     serialBuffer += c;
   }
 
+  readBleInputs();
+  static bool hadBluetooth = false;
+  const bool hasBluetooth = DevLabBL.isConnected();
+  if (games.kind() != KubiGames::Kind::None &&
+      (activeDisplay != DISPLAY_GAME || (hadBluetooth && !hasBluetooth))) {
+    exitGame();
+  }
+  hadBluetooth = hasBluetooth;
+
   updatePomodoroTimer();
   requestRtcSyncIfNeeded();
-  updateImuData();
+  const bool imuWasReady = imuSampleReady;
+  const bool newImuSample = updateImuData();
   handleDisplaySleep();
   updateMotionAuto();
 
   if (displaySleeping) {
     enterIdleLowPower();
+    return;
+  }
+
+  if (activeDisplay == DISPLAY_GAME) {
+    const auto phase = games.phase();
+    const auto value = games.value();
+    const uint32_t now = millis();
+    const bool wasCentered = games.motionReady();
+    if (imuWasReady && !imuSampleReady) games.resetMotion();
+    const bool motionInput = newImuSample && games.inputMotion(accelX, accelY, accelZ, now);
+    const bool advanced = games.tick(now);
+    const bool imuChanged = imuWasReady != imuSampleReady || wasCentered != games.motionReady();
+    if (imuChanged) notifyGameImu();
+    if (phase != games.phase() || value != games.value()) notifyGameState();
+    if (motionInput || advanced || gameNeedsDraw || imuChanged) {
+      games.draw(oled, imuSampleReady);
+      oled.display();
+      gameNeedsDraw = false;
+    }
     return;
   }
 

@@ -1,12 +1,13 @@
 {
   "name": "app",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:docs": "npm run build -- --outDir ../docs --emptyOutDir",
+    "test:update": "node --test tests/pwa-update.test.mjs",
     "lint": "oxlint",
     "preview": "vite preview"
   },
@@ -34,6 +35,7 @@
     "@types/web-bluetooth": "^0.0.21",
     "@vitejs/plugin-react": "^6.1.1",
     "oxlint": "^1.81.0",
+    "playwright-core": "1.66.0",
     "typescript": "~6.0.2",
     "vite": "^8.3.0"
   }

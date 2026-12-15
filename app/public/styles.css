@@ -358,7 +358,6 @@
     .cmd-btn .icon { font-size: 24px; line-height: 1; }
 
     .cmd-btn:disabled {
-      opacity: 0.4;
       cursor: not-allowed;
       pointer-events: none;
     }
@@ -436,8 +435,8 @@
 
     .log-clear {
       background: none;
-      border: 1.5px solid #e2e8f0;
-      color: #94a3b8;
+      border: 1.5px solid var(--line);
+      color: var(--primary);
       border-radius: 8px;
       padding: 4px 10px;
       font-size: 11px;
@@ -579,16 +578,6 @@
       box-shadow: 0 0 0 3px rgba(124,58,237,0.1);
     }
 
-    .message-input:disabled {
-      background: #f8fafc;
-      color: #94a3b8;
-      cursor: not-allowed;
-    }
-
-    .message-input::placeholder {
-      color: #94a3b8;
-    }
-
     .btn-send-message {
       background: linear-gradient(135deg, #7c3aed, #6366f1);
       color: #ffffff;
@@ -610,11 +599,6 @@
 
     .btn-send-message:active:not(:disabled) {
       transform: scale(0.96);
-    }
-
-    .btn-send-message:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
     }
 
     .message-history {
@@ -730,7 +714,6 @@
     }
 
     .quick-msg-btn:disabled {
-      opacity: 0.4;
       cursor: not-allowed;
       pointer-events: none;
     }
@@ -956,11 +939,6 @@
       box-shadow: 0 4px 12px rgba(14,165,233,0.2);
     }
     
-    .btn-weather:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    
     .btn-weather.btn-send {
       background: linear-gradient(135deg, #0ea5e9, #0284c7);
       color: #ffffff;
@@ -1123,11 +1101,6 @@
       box-shadow: 0 8px 18px rgba(234, 88, 12, 0.18);
     }
     
-    .btn-pomodoro:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    
     .btn-pomodoro.btn-send {
       background: linear-gradient(135deg, #fbbf24, #f59e0b);
       color: #ffffff;
@@ -1227,11 +1200,6 @@
       box-shadow: 0 4px 14px rgba(168,85,247,0.35);
     }
     
-    .btn-datetime:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    
     @media (max-width: 768px) {
       main {
         padding-left: 10px;
@@ -1319,7 +1287,7 @@
   --danger-soft: #fff1f0;
   --ok: #16825d;
   --warn: #9a6700;
-  --focus: rgba(23, 107, 91, 0.18);
+  --focus: rgba(145, 69, 38, 0.22);
   --shadow: 0 8px 24px rgba(17, 24, 39, 0.08);
 }
 
@@ -1480,7 +1448,7 @@ body {
 .btn-datetime:hover:not(:disabled),
 .install-cta:hover {
   background: var(--primary-hover);
-  box-shadow: 0 6px 18px rgba(23, 107, 91, 0.18);
+  box-shadow: 0 6px 18px var(--focus);
 }
 
 .btn-disconnect,
@@ -1708,9 +1676,9 @@ body {
 
 .btn-pomodoro.btn-send,
 .btn-pomodoro.btn-send:hover:not(:disabled) {
-  background: var(--primary);
+  background: var(--primary-soft);
   border-color: var(--primary);
-  color: #ffffff;
+  color: var(--primary-hover);
   box-shadow: none;
 }
 
@@ -1737,17 +1705,17 @@ body {
 
 /* ---- Child friendly SVG app theme ---- */
 :root {
-  --page: #eef8f6;
+  --page: #f6f5f2;
   --surface: #ffffff;
-  --surface-muted: #f3f8fb;
-  --surface-soft: #f9fbfd;
-  --line: #d7e5ea;
-  --line-soft: #e4eef2;
-  --text: #253041;
-  --muted: #667789;
-  --primary: #168a78;
-  --primary-hover: #0f6e60;
-  --primary-soft: #dff4ef;
+  --surface-muted: #f6f5f2;
+  --surface-soft: #f6f5f2;
+  --line: #dad7d1;
+  --line-soft: #dad7d1;
+  --text: #2b2a28;
+  --muted: #595651;
+  --primary: #914526;
+  --primary-hover: #73371e;
+  --primary-soft: #f8ece1;
   --sun: #fff3bf;
   --sun-line: #f5c04d;
   --sky: #dff2ff;
@@ -1764,8 +1732,7 @@ body {
 }
 
 body {
-  background:
-    linear-gradient(180deg, #eef8f6 0%, #f8fbfd 42%, #fff9f2 100%);
+  background: var(--page);
 }
 
 .svg-sprite {
@@ -1788,7 +1755,7 @@ body {
 
 .topbar {
   background: rgba(255, 255, 255, 0.96);
-  border-bottom-color: #dcebef;
+  border-bottom-color: #dad7d1;
 }
 
 .topbar-title {
@@ -1805,7 +1772,7 @@ body {
 }
 
 .conn-chip {
-  background: #f7fbfc;
+  background: #f6f5f2;
 }
 
 .btn-connect,
@@ -1827,16 +1794,24 @@ body {
 .btn-send-message,
 .btn-datetime,
 .install-cta {
-  background: linear-gradient(180deg, #1fa08d, #168a78);
-  border: 1px solid #0f7466;
+  background: var(--primary);
+  border: 1px solid var(--primary-hover);
   color: #ffffff;
 }
 
-.btn-connect:hover:not(:disabled),
-.btn-send-message:hover:not(:disabled),
-.btn-datetime:hover:not(:disabled),
-.install-cta:hover {
-  background: linear-gradient(180deg, #1b927f, #0f6e60);
+#bluetooth-help {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  color: var(--primary-hover);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+#bluetooth-help.warning {
+  background: #fffbeb;
+  color: #451a03;
 }
 
 .action-carousel {
@@ -1853,18 +1828,33 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #cfe3e8;
+  border: 1px solid #dad7d1;
   border-radius: 999px;
   background: #ffffff;
-  color: #168a78;
+  color: var(--primary);
   box-shadow: 0 7px 18px rgba(50, 72, 92, 0.1);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-.carousel-arrow:disabled {
-  opacity: 0.35;
-  cursor: default;
+button:disabled:not(.active-cmd),
+.message-input:disabled {
+  background: var(--surface-muted);
+  border-color: var(--line);
+  color: var(--muted);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.message-input::placeholder {
+  color: var(--muted);
+}
+
+button:focus-visible,
+.message-input:focus-visible,
+.config-row input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .carousel-arrow .ui-icon {
@@ -1881,7 +1871,7 @@ body {
   scroll-behavior: smooth;
   scrollbar-width: none;
   background: #ffffff;
-  border-color: #dcebef;
+  border-color: #dad7d1;
   padding: 10px;
   gap: 9px;
   margin-bottom: 0;
@@ -1897,9 +1887,9 @@ body {
   min-height: 58px;
   flex-direction: column;
   gap: 5px;
-  background: #f7fbfc;
-  border: 1px solid #e0edf1;
-  color: #596b7d;
+  background: #f6f5f2;
+  border: 1px solid #dad7d1;
+  color: var(--muted);
   scroll-snap-align: center;
 }
 
@@ -1910,10 +1900,9 @@ body {
 
 .tab-active,
 .tab-active:hover {
-  background: #dff4ef;
-  border-color: #8bd2c5;
-  color: #0f6e60;
-  box-shadow: inset 0 -3px 0 rgba(22, 138, 120, 0.2);
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary-hover);
 }
 
 .section {
@@ -1983,11 +1972,11 @@ body {
   background: #ffffff;
   border-color: var(--primary);
   color: var(--primary-hover);
-  box-shadow: 0 0 0 4px rgba(22, 138, 120, 0.18);
+  box-shadow: 0 0 0 4px var(--focus);
 }
 
 .quick-messages {
-  background: #f7fbfc;
+  background: #f6f5f2;
 }
 
 .quick-msg-btn {
@@ -2007,11 +1996,7 @@ body {
 }
 
 .message-history {
-  background: #f7fbfc;
-}
-
-.message-sent {
-  background: #168a78;
+  background: #f6f5f2;
 }
 
 .message-playing {
@@ -2076,7 +2061,7 @@ body {
 
 .pomodoro-mode,
 .pomodoro-widget.pomodoro-break-mode .pomodoro-mode {
-  background: #168a78;
+  background: var(--primary);
 }
 
 .pomodoro-ring {

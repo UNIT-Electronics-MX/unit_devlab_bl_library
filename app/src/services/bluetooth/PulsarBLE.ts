@@ -227,6 +227,27 @@ export class PulsarC6BLE {
         }
     }
 
+    // Reads and writes share a characteristic. Do not overlap GATT operations
+    // or forward a response from a device that disconnected during the read.
+    public async readLatestValue(): Promise<DataView | null> {
+        const characteristic = this.characteristic
+        if (!this.isConnected || !characteristic?.properties.read) return null
+
+        const connectionId = this.connectionId
+        const read = this.commandQueue.then(async () => {
+            if (connectionId !== this.connectionId || !this.isConnected) return null
+            const value = await characteristic.readValue()
+            return connectionId === this.connectionId ? value : null
+        })
+        this.commandQueue = read.then(() => {}, () => {})
+        try {
+            return await read
+        } catch (error) {
+            this.emitError(`Error leyendo Bluetooth: ${this.getErrorMessage(error)}`)
+            return null
+        }
+    }
+
     public async subscribeToNotifications(
         callback: NotificationCallback
     ): Promise<boolean> {

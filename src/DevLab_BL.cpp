@@ -110,7 +110,7 @@ bool DevLabBLClass::begin(const String& customName) {
       DevLabBL._handleCommand(value);
     }
   });
-  _bleCharacteristic.setValue("ready");
+  _bleCharacteristic.setValue(String("ready"));
 
   // Commit GATT database (required in v4)
   _bleServer.start();
@@ -183,7 +183,8 @@ void DevLabBLClass::send(const String& message) {
   if (!_bleConnected || !_bleCharacteristic) {
     return;
   }
-  _bleCharacteristic.setValue(message.c_str());
+  // The generic setter copies a pointer argument itself. Pass the String to send its text.
+  _bleCharacteristic.setValue(message);
   _bleCharacteristic.notify();
 #else
   if (!_bleConnected || _bleCharacteristic == nullptr) {

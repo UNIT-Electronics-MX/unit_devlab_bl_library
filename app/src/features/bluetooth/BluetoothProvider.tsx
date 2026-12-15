@@ -10,6 +10,9 @@ import {
 
 import type { Message } from "@models/message"
 import { PulsarC6BLE } from "@services/bluetooth/PulsarBLE"
+import { gameIds, parseGameState, type GameId, type GameState } from "@features/games/gameProtocol"
+
+type GameImu = "on" | "off" | "center"
 
 type LogType = "info" | "ok" | "warn" | "error"
 
@@ -29,6 +32,7 @@ export interface PomodoroState {
 interface BluetoothContextValue {
   connected: boolean
   connecting: boolean
+  connectionFailed: boolean
   deviceName: string | null
 
   currentEmotion: string | null
@@ -36,6 +40,11 @@ interface BluetoothContextValue {
   motionAutoEnabled: boolean
   motionAutoError: string | null
   rtcSynced: boolean
+  gameState: GameState | null
+  requestedGame: GameId | null
+  gameUnsupported: boolean
+  gameImu: GameImu | null
+  gameError: string | null
 
   pomodoro: PomodoroState
   messages: Message[]
@@ -44,6 +53,7 @@ interface BluetoothContextValue {
   connect: () => Promise<void>
   disconnect: () => void
 
+  readGameResponse: () => Promise<void>
   sendCommand: (command: string) => Promise<boolean>
   sendMessage: (text: string) => Promise<boolean>
   toggleMotionAuto: () => Promise<void>
@@ -77,6 +87,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
 
   const [connected, setConnected] = useState(false)
   const [connecting, setConnecting] = useState(false)
+  const [connectionFailed, setConnectionFailed] = useState(false)
   const [deviceName, setDeviceName] = useState<string | null>(null)
 
   const [currentEmotion, setCurrentEmotion] = useState<string | null>(null)
@@ -84,6 +95,11 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
   const [motionAutoEnabled, setMotionAutoEnabled] = useState(false)
   const [motionAutoError, setMotionAutoError] = useState<string | null>(null)
   const [rtcSynced, setRtcSynced] = useState(false)
+  const [gameState, setGameState] = useState<GameState | null>(null)
+  const [requestedGame, setRequestedGame] = useState<GameId | null>(null)
+  const [gameUnsupported, setGameUnsupported] = useState(false)
+  const [gameImu, setGameImu] = useState<GameImu | null>(null)
+  const [gameError, setGameError] = useState<string | null>(null)
 
   const [pomodoro, setPomodoro] = useState<PomodoroState>(DEFAULT_POMODORO)
   const [messages, setMessages] = useState<Message[]>([])
@@ -122,6 +138,11 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
     setMotionAutoEnabled(false)
     setMotionAutoError(null)
     setRtcSynced(false)
+    setGameState(null)
+    setRequestedGame(null)
+    setGameUnsupported(false)
+    setGameImu(null)
+    setGameError(null)
     setPomodoro(DEFAULT_POMODORO)
   }, [])
 
@@ -163,10 +184,39 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
 
   const handleNotification = useCallback(
     (data: DataView) => {
-      const message = new TextDecoder().decode(data)
+      const message = new TextDecoder().decode(data).replace(/[\0\r\n]+$/, "")
 
       console.log("BLE RX:", message)
       addLog(`RX: ${message}`, "info")
+
+      // A legacy sketch's reply may be truncated to the 20-byte BLE payload.
+      if (message === "ok:unknown:game:status" || message === "ok:unknown:game:stat") {
+        setGameUnsupported(true)
+        return
+      }
+
+      if (message.startsWith("game:imu:")) {
+        const state = message.slice("game:imu:".length)
+        if (state === "on" || state === "off" || state === "center") {
+          setGameImu(state)
+          setGameUnsupported(false)
+        }
+        return
+      }
+
+      if (message.startsWith("game:")) {
+        const status = parseGameState(message)
+        if (status) {
+          setRequestedGame(null)
+          setGameState(status)
+          setGameUnsupported(false)
+          setGameError(null)
+        } else if (message === "game:busy" || message === "game:invalid") {
+          setRequestedGame(null)
+          setGameError(message === "game:busy" ? "Kubi está procesando otros controles." : "Kubi no reconoció el control del juego.")
+        }
+        return
+      }
 
       if (message.startsWith("pomodoro:")) {
         handlePomodoroNotification(message.substring(9))
@@ -233,6 +283,17 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
     [addLog, addMessage, handlePomodoroNotification, syncRtc]
   )
 
+  const readGameResponse = useCallback(async () => {
+    const data = await robotRef.current?.readLatestValue()
+    if (!data) return
+    const reply = new TextDecoder().decode(data)
+    // Other features can also update this characteristic. Never replay their messages.
+    if (reply.startsWith("game:imu:") || parseGameState(reply) || reply.startsWith("ok:unknown:game:")) {
+      addLog("Respuesta de juegos recuperada por lectura BLE", "info")
+      handleNotification(data)
+    }
+  }, [addLog, handleNotification])
+
   const initializeRobot = useCallback(() => {
     if (robotRef.current) return robotRef.current
 
@@ -271,6 +332,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
   const connect = useCallback(async () => {
     if (connecting || connected) return
 
+    setConnectionFailed(false)
     setConnecting(true)
     addLog("Buscando dispositivo BLE...", "info")
 
@@ -279,6 +341,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       const success = await robot.connect()
 
       if (!success) {
+        setConnectionFailed(true)
         addLog("No fue posible establecer la conexión", "error")
         return
       }
@@ -305,6 +368,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       const message =
         error instanceof Error ? error.message : "Error desconocido"
 
+      setConnectionFailed(true)
       addLog(`Error BLE: ${message}`, "error")
       resetState()
     } finally {
@@ -339,6 +403,16 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
         return false
       }
 
+      if (command.startsWith("game:load:")) {
+        // A response may arrive before the GATT write promise resolves.
+        const id = gameIds.find(id => command === `game:load:${id}`)
+        setRequestedGame(id ?? null)
+        setGameError(null)
+        const sent = await robot.sendCommand(command)
+        if (!sent) setRequestedGame(null)
+        return sent
+      }
+      if (command === "game:exit") setRequestedGame(null)
       return robot.sendCommand(command)
     },
     [addLog, connected]
@@ -376,6 +450,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
     () => ({
       connected,
       connecting,
+      connectionFailed,
       deviceName,
 
       currentEmotion,
@@ -383,6 +458,11 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       motionAutoEnabled,
       motionAutoError,
       rtcSynced,
+      gameState,
+      requestedGame,
+      gameUnsupported,
+      gameImu,
+      gameError,
 
       pomodoro,
       messages,
@@ -391,6 +471,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       connect,
       disconnect,
 
+      readGameResponse,
       sendCommand,
       sendMessage,
       toggleMotionAuto,
@@ -402,6 +483,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
     [
       connected,
       connecting,
+      connectionFailed,
       deviceName,
 
       currentEmotion,
@@ -409,6 +491,11 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       motionAutoEnabled,
       motionAutoError,
       rtcSynced,
+      gameState,
+      requestedGame,
+      gameUnsupported,
+      gameImu,
+      gameError,
 
       pomodoro,
       messages,
@@ -417,6 +504,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       connect,
       disconnect,
 
+      readGameResponse,
       sendCommand,
       sendMessage,
       toggleMotionAuto,

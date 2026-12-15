@@ -1,21 +1,27 @@
 {
-  "name": "Pulsar C6 - Pet Robot Control",
-  "short_name": "Pulsar C6",
-  "description": "Control del Pulsar C6 Pet Robot via Bluetooth Web",
+  "name": "Kubi",
+  "short_name": "Kubi",
+  "description": "Controla el robot Kubi por Bluetooth.",
   "start_url": "./",
   "display": "standalone",
   "orientation": "portrait",
   "scope": "./",
   "id": "./index.html",
-  "background_color": "#f5f6f4",
-  "theme_color": "#f5f6f4",
+  "background_color": "#f6f5f2",
+  "theme_color": "#f6f5f2",
   "lang": "es",
   "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
     {
       "src": "icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any"
+      "purpose": "any maskable"
     },
     {
       "src": "icon-512.png",
@@ -24,12 +30,22 @@
       "purpose": "any maskable"
     }
   ],
-  "categories": ["utilities", "tools"],
+  "categories": [
+    "utilities",
+    "tools"
+  ],
   "shortcuts": [
     {
       "name": "Conectar y controlar",
       "url": "./",
-      "description": "Abre el control BLE del Pulsar C6"
+      "description": "Abre el control Bluetooth de Kubi.",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }

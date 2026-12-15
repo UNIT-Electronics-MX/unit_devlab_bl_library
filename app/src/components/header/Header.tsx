@@ -1,17 +1,20 @@
-import { Bluetooth, Bot, LoaderCircle, Unplug } from "lucide-react"
+import { Bluetooth, BluetoothOff, LoaderCircle, Unplug } from "lucide-react"
 
+import { useBluetoothHelp } from "@hooks/useBluetoothHelp"
 import { Button } from "@shadcn/button"
 import { ConnectionStatus } from "@components/header/ConnectionStatus"
 import { useBluetooth } from "@features/bluetooth/BluetoothProvider"
 
 export function Header() {
-  const { connected, connecting, deviceName, connect, disconnect } = useBluetooth()
+  const { connected, connecting, connectionFailed, deviceName, connect, disconnect } = useBluetooth()
+  const { supported, warning, message } = useBluetoothHelp(connectionFailed)
+  const HelpIcon = warning ? BluetoothOff : Bluetooth
 
   return (
     <header className="border-b bg-card">
       <div className="mx-auto grid max-w-5xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:gap-x-4 sm:px-6 sm:py-4">
-        <span className="row-span-2 grid size-10 place-items-center rounded-xl bg-accent text-accent-foreground sm:size-11">
-          <Bot aria-hidden="true" className="size-6" strokeWidth={1.7} />
+        <span className="row-span-2 grid size-10 place-items-center rounded-xl bg-muted sm:size-11">
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" aria-hidden="true" className="size-8 sm:size-9" />
         </span>
 
         <div className="sm:row-span-2">
@@ -33,12 +36,19 @@ export function Header() {
               Desconectar
             </Button>
           ) : (
-            <Button type="button" onClick={connect} disabled={connecting} className="h-11 px-3.5">
+            <Button type="button" onClick={connect} disabled={connecting || !supported} aria-describedby="bluetooth-help" className="h-11 px-3.5">
               {connecting ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : <Bluetooth aria-hidden="true" />}
               {connecting ? "Conectando…" : "Conectar"}
             </Button>
           )}
         </div>
+        {!connected && (
+          <p id="bluetooth-help" role="status"
+            className={`col-span-full mt-3 flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm ${warning ? "bg-amber-50 text-amber-950" : "bg-muted text-muted-foreground"}`}>
+            <HelpIcon aria-hidden="true" className="size-4 shrink-0" />
+            {message}
+          </p>
+        )}
       </div>
     </header>
   )
