@@ -4,7 +4,7 @@ Connect your ESP32 to the DevLab_BL app and control it with a simple interface. 
 
 ## Qué sketch cargar en Kubi
 
-Carga [**kubiAdvanceAcc**](examples/kubiAdvanceAcc/kubiAdvanceAcc.ino) en tu Pulsar ESP32-H2 o ESP32-C6 para usar el [controlador web de Kubi](https://unit-electronics-mx.github.io/unit_devlab_bl_library/). En Arduino IDE aparece en **Archivo → Ejemplos → DevLab_BL → kubiAdvanceAcc**.
+Carga [**kubiAdvanceAcc**](examples/kubiAdvanceAcc/kubiAdvanceAcc.ino) en tu Pulsar ESP32-H2 o ESP32-C6 para usar el [controlador web de Kubi](https://unit-electronics-mx.github.io/unit_devlab_bl_library/). La [guía de Kubi](https://unit-electronics-mx.github.io/unit_kubi_getting_started_web/#kubi/armado/10) explica el armado. En Arduino IDE aparece en **Archivo → Ejemplos → DevLab_BL → kubiAdvanceAcc**.
 
 Incluye emociones, mensajes, clima, Pomodoro y reloj en la OLED SSD1306. El BMI270 habilita **Auto IMU**. Si falta el DS3231, el reloj interno del ESP32 recibe la hora del navegador por Bluetooth.
 
@@ -26,6 +26,8 @@ The React source lives in `app/`. GitHub Pages publishes the generated `docs/` d
 npm --prefix app ci
 npm --prefix app run build:docs
 ```
+
+The controller checks Web Bluetooth when it opens and tells the user what to change. It needs HTTPS and Chrome or Edge on Windows, macOS, ChromeOS or Android. On Linux, enable `chrome://flags/#enable-web-bluetooth`. Brave also needs `brave://flags/#brave-web-bluetooth-api` on every system. Browsers on iPhone and iPad, Firefox and Safari have no Web Bluetooth.
 
 The controller links to the original interface at `clasica.html`.
 

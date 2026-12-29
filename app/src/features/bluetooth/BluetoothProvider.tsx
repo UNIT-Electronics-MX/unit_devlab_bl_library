@@ -9,7 +9,9 @@ import {
 } from "react"
 
 import type { Message } from "@models/message"
+import { useBluetoothSupport } from "@hooks/useBluetoothSupport"
 import { PulsarC6BLE } from "@services/bluetooth/PulsarBLE"
+import type { BluetoothSupport, ConnectionFailure } from "@services/bluetooth/support"
 
 type LogType = "info" | "ok" | "warn" | "error"
 
@@ -30,6 +32,9 @@ interface BluetoothContextValue {
   connected: boolean
   connecting: boolean
   deviceName: string | null
+  support: BluetoothSupport
+  failure: ConnectionFailure | null
+  checkSupport: () => Promise<void>
 
   currentEmotion: string | null
   currentAction: string | null
@@ -78,6 +83,8 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
   const [connected, setConnected] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [deviceName, setDeviceName] = useState<string | null>(null)
+  const { support, checkSupport } = useBluetoothSupport()
+  const [failure, setFailure] = useState<ConnectionFailure | null>(null)
 
   const [currentEmotion, setCurrentEmotion] = useState<string | null>(null)
   const [currentAction, setCurrentAction] = useState<string | null>(null)
@@ -261,6 +268,8 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       onError: (message) => {
         addLog(message, "error")
       },
+
+      onConnectionFailed: setFailure,
     })
 
     robotRef.current = robot
@@ -272,6 +281,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
     if (connecting || connected) return
 
     setConnecting(true)
+    setFailure(null)
     addLog("Buscando dispositivo BLE...", "info")
 
     try {
@@ -306,6 +316,7 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
         error instanceof Error ? error.message : "Error desconocido"
 
       addLog(`Error BLE: ${message}`, "error")
+      setFailure("device")
       resetState()
     } finally {
       setConnecting(false)
@@ -377,6 +388,9 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       connected,
       connecting,
       deviceName,
+      support,
+      failure,
+      checkSupport,
 
       currentEmotion,
       currentAction,
@@ -403,6 +417,9 @@ export function BluetoothProvider({ children }: PropsWithChildren) {
       connected,
       connecting,
       deviceName,
+      support,
+      failure,
+      checkSupport,
 
       currentEmotion,
       currentAction,

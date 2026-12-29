@@ -1,11 +1,15 @@
-import { Bluetooth, Bot, LoaderCircle, Unplug } from "lucide-react"
+import { Bluetooth, BookOpen, Bot, LoaderCircle, Unplug } from "lucide-react"
 
 import { Button } from "@shadcn/button"
 import { ConnectionStatus } from "@components/header/ConnectionStatus"
+import { guideUrl } from "@lib/constants"
 import { useBluetooth } from "@features/bluetooth/BluetoothProvider"
 
 export function Header() {
-  const { connected, connecting, deviceName, connect, disconnect } = useBluetooth()
+  const { connected, connecting, deviceName, support, failure, connect, disconnect } = useBluetooth()
+
+  // Con el Bluetooth apagado se puede intentar: el navegador explica cómo encenderlo.
+  const canConnect = support === "ready" || support === "off" || support === "brave-off"
 
   return (
     <header className="border-b bg-card">
@@ -15,7 +19,19 @@ export function Header() {
         </span>
 
         <div className="sm:row-span-2">
-          <h1 className="text-xl leading-tight font-semibold tracking-tight">Kubi</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl leading-tight font-semibold tracking-tight">Kubi</h1>
+            <a
+              href={guideUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Abrir la guía de armado de Kubi"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-accent-foreground underline-offset-4 hover:bg-accent hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <BookOpen aria-hidden="true" className="size-4" strokeWidth={1.8} />
+              Guía
+            </a>
+          </div>
           <p className="hidden text-xs text-muted-foreground sm:block">Control Bluetooth</p>
         </div>
 
@@ -23,6 +39,7 @@ export function Header() {
           connected={connected}
           connecting={connecting}
           deviceName={deviceName}
+          support={support === "ready" && (failure === "off" || failure === "permission") ? "off" : support}
           className="col-start-2 row-start-2 sm:col-start-3 sm:row-span-2 sm:row-start-1"
         />
 
@@ -33,7 +50,7 @@ export function Header() {
               Desconectar
             </Button>
           ) : (
-            <Button type="button" onClick={connect} disabled={connecting} className="h-11 px-3.5">
+            <Button type="button" onClick={connect} disabled={connecting || !canConnect} className="h-11 px-3.5">
               {connecting ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : <Bluetooth aria-hidden="true" />}
               {connecting ? "Conectando…" : "Conectar"}
             </Button>

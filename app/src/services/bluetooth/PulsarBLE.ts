@@ -1,8 +1,11 @@
+import { classifyFailure, type ConnectionFailure } from "./support"
+
 export interface PulsarC6BLEOptions {
     onLog?: (message: string) => void
     onConnected?: () => void
     onDisconnected?: () => void
     onError?: (message: string) => void
+    onConnectionFailed?: (failure: ConnectionFailure) => void
 }
 
 export interface PulsarC6BLEStatus {
@@ -39,12 +42,14 @@ export class PulsarC6BLE {
     private readonly onConnected: () => void
     private readonly onDisconnected: () => void
     private readonly onError: (message: string) => void
+    private readonly onConnectionFailed: (failure: ConnectionFailure) => void
 
     constructor(options: PulsarC6BLEOptions = {}) {
         this.onLog = options.onLog ?? (() => { })
         this.onConnected = options.onConnected ?? (() => { })
         this.onDisconnected = options.onDisconnected ?? (() => { })
         this.onError = options.onError ?? (() => { })
+        this.onConnectionFailed = options.onConnectionFailed ?? (() => { })
     }
 
     get isConnected(): boolean {
@@ -140,8 +145,10 @@ export class PulsarC6BLE {
             this.cleanupConnection()
 
             const message = this.getErrorMessage(error)
+            const failure = classifyFailure(error)
+            this.onConnectionFailed(failure)
 
-            if (message.includes("User cancelled")) {
+            if (failure === "cancelled") {
                 this.onLog(
                     "Selección de dispositivo cancelada."
                 )

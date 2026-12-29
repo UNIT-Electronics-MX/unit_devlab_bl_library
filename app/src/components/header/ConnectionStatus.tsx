@@ -1,12 +1,27 @@
+import type { BluetoothSupport } from "@services/bluetooth/support"
+
 interface ConnectionStatusProps {
   connected: boolean
   connecting: boolean
   deviceName: string | null
+  support: BluetoothSupport
   className?: string
 }
 
-export function ConnectionStatus({ connected, connecting, deviceName, className }: ConnectionStatusProps) {
-  const status = connecting ? "Conectando…" : connected ? "Conectado" : "Sin conectar"
+const IDLE_STATUS: Record<BluetoothSupport, string> = {
+  checking: "Sin conectar",
+  ready: "Listo para conectar",
+  off: "Sin Bluetooth",
+  "brave-off": "Sin Bluetooth",
+  insecure: "Sin Bluetooth",
+  ios: "Sin Bluetooth",
+  android: "Sin Bluetooth",
+  flags: "Sin Bluetooth",
+  unsupported: "Sin Bluetooth",
+}
+
+export function ConnectionStatus({ connected, connecting, deviceName, support, className }: ConnectionStatusProps) {
+  const status = connecting ? "Conectando…" : connected ? "Conectado" : IDLE_STATUS[support]
 
   return (
     <div role="status" className={`flex min-w-0 items-center gap-2 text-xs text-muted-foreground sm:rounded-full sm:border sm:px-3 sm:py-2 ${className ?? ""}`}>

@@ -6,6 +6,7 @@ import { Header } from "@components/header/Header";
 
 import { Menu } from "@navigation/Menu";
 
+import { BluetoothNotice } from "@features/bluetooth/BluetoothNotice";
 import { BluetoothLogPanel } from "@features/bluetooth/BluetoothLogPanel";
 import { EmotionsView } from "@features/emotions/EmotionsView";
 import { Messages } from "@features/messages/Messages";
@@ -47,6 +48,7 @@ export const App = () => {
     <div className="min-h-screen">
       <Header />
       <main className="mx-auto w-full max-w-5xl px-4 pt-5 pb-8 sm:px-6 sm:pt-8">
+        <BluetoothNotice />
         <Menu activeView={mode} onViewChange={changeView} />
 
         <div className="pt-5" hidden={mode !== "emociones"} >

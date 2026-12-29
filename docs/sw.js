@@ -1,5 +1,5 @@
-const revision = "31d5a778ac06";
-const assets = ["assets/KubiModel-CYHfp2yc.js","assets/index-Dy1rP3Ld.css","assets/index-ib6lC6jy.js","assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2","assets/inter-cyrillic-wght-normal-DqGufNeO.woff2","assets/inter-greek-ext-wght-normal-DlzME5K_.woff2","assets/inter-greek-wght-normal-CkhJZR-_.woff2","assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2","assets/inter-latin-wght-normal-Dx4kXJAl.woff2","assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2"];
+const revision = "89f55f833ddc";
+const assets = ["assets/KubiModel-O_RqZY2T.js","assets/index-Bd_jTfDq.css","assets/index-IePZBfdM.js","assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2","assets/inter-cyrillic-wght-normal-DqGufNeO.woff2","assets/inter-greek-ext-wght-normal-DlzME5K_.woff2","assets/inter-greek-wght-normal-CkhJZR-_.woff2","assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2","assets/inter-latin-wght-normal-Dx4kXJAl.woff2","assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2"];
 const cachePrefix = "kubi-controller-";
 const cacheName = `${cachePrefix}${revision}`;
 const scope = self.registration.scope;
